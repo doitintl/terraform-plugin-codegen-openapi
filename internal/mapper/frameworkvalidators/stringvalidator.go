@@ -23,13 +23,14 @@ var (
 	StringValidatorCodeImport code.Import = CodeImport(StringValidatorPackage)
 )
 
-// StringValidatorLengthAtLeast returns a custom validator mapped to the
-// stringvalidator package LengthAtLeast function.
-func StringValidatorLengthAtLeast(minimum int64) *schema.CustomValidator {
+// StringValidatorUTF8LengthAtLeast returns a custom validator mapped to the
+// stringvalidator package UTF8LengthAtLeast function, which counts Unicode
+// characters (code points) as JSON Schema minLength/maxLength define, not bytes.
+func StringValidatorUTF8LengthAtLeast(minimum int64) *schema.CustomValidator {
 	var schemaDefinition strings.Builder
 
 	schemaDefinition.WriteString(StringValidatorPackage)
-	schemaDefinition.WriteString(".LengthAtLeast(")
+	schemaDefinition.WriteString(".UTF8LengthAtLeast(")
 	schemaDefinition.WriteString(strconv.FormatInt(minimum, 10))
 	schemaDefinition.WriteString(")")
 
@@ -41,13 +42,14 @@ func StringValidatorLengthAtLeast(minimum int64) *schema.CustomValidator {
 	}
 }
 
-// StringValidatorLengthAtMost returns a custom validator mapped to the
-// stringvalidator package LengthAtMost function.
-func StringValidatorLengthAtMost(maximum int64) *schema.CustomValidator {
+// StringValidatorUTF8LengthAtMost returns a custom validator mapped to the
+// stringvalidator package UTF8LengthAtMost function, which counts Unicode
+// characters (code points) as JSON Schema minLength/maxLength define, not bytes.
+func StringValidatorUTF8LengthAtMost(maximum int64) *schema.CustomValidator {
 	var schemaDefinition strings.Builder
 
 	schemaDefinition.WriteString(StringValidatorPackage)
-	schemaDefinition.WriteString(".LengthAtMost(")
+	schemaDefinition.WriteString(".UTF8LengthAtMost(")
 	schemaDefinition.WriteString(strconv.FormatInt(maximum, 10))
 	schemaDefinition.WriteString(")")
 
@@ -59,13 +61,14 @@ func StringValidatorLengthAtMost(maximum int64) *schema.CustomValidator {
 	}
 }
 
-// StringValidatorLengthBetween returns a custom validator mapped to the
-// stringvalidator package LengthBetween function.
-func StringValidatorLengthBetween(minimum, maximum int64) *schema.CustomValidator {
+// StringValidatorUTF8LengthBetween returns a custom validator mapped to the
+// stringvalidator package UTF8LengthBetween function, which counts Unicode
+// characters (code points) as JSON Schema minLength/maxLength define, not bytes.
+func StringValidatorUTF8LengthBetween(minimum, maximum int64) *schema.CustomValidator {
 	var schemaDefinition strings.Builder
 
 	schemaDefinition.WriteString(StringValidatorPackage)
-	schemaDefinition.WriteString(".LengthBetween(")
+	schemaDefinition.WriteString(".UTF8LengthBetween(")
 	schemaDefinition.WriteString(strconv.FormatInt(minimum, 10))
 	schemaDefinition.WriteString(", ")
 	schemaDefinition.WriteString(strconv.FormatInt(maximum, 10))

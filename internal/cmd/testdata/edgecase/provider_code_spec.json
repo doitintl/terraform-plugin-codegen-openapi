@@ -402,7 +402,7 @@
 															"path": "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 														}
 													],
-													"schema_definition": "stringvalidator.LengthAtLeast(3)"
+													"schema_definition": "stringvalidator.UTF8LengthAtLeast(3)"
 												}
 											}
 										]

@@ -1304,7 +1304,7 @@ func TestResourceMapper_basic_merges(t *testing.T) {
 						Description: new("The name."),
 						Validators: []schema.StringValidator{
 							{
-								Custom: frameworkvalidators.StringValidatorLengthAtLeast(1),
+								Custom: frameworkvalidators.StringValidatorUTF8LengthAtLeast(1),
 							},
 						},
 					},
