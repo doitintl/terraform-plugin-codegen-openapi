@@ -13,7 +13,7 @@ import (
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/frameworkvalidators"
 )
 
-func TestStringValidatorLengthAtLeast(t *testing.T) {
+func TestStringValidatorUTF8LengthAtLeast(t *testing.T) {
 	t.Parallel()
 
 	testCases := map[string]struct {
@@ -28,7 +28,7 @@ func TestStringValidatorLengthAtLeast(t *testing.T) {
 						Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
 					},
 				},
-				SchemaDefinition: "stringvalidator.LengthAtLeast(123)",
+				SchemaDefinition: "stringvalidator.UTF8LengthAtLeast(123)",
 			},
 		},
 	}
@@ -38,7 +38,7 @@ func TestStringValidatorLengthAtLeast(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got := frameworkvalidators.StringValidatorLengthAtLeast(testCase.min)
+			got := frameworkvalidators.StringValidatorUTF8LengthAtLeast(testCase.min)
 
 			if diff := cmp.Diff(got, testCase.expected); diff != "" {
 				t.Errorf("unexpected difference: %s", diff)
@@ -47,7 +47,7 @@ func TestStringValidatorLengthAtLeast(t *testing.T) {
 	}
 }
 
-func TestStringValidatorLengthAtMost(t *testing.T) {
+func TestStringValidatorUTF8LengthAtMost(t *testing.T) {
 	t.Parallel()
 
 	testCases := map[string]struct {
@@ -62,7 +62,7 @@ func TestStringValidatorLengthAtMost(t *testing.T) {
 						Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
 					},
 				},
-				SchemaDefinition: "stringvalidator.LengthAtMost(123)",
+				SchemaDefinition: "stringvalidator.UTF8LengthAtMost(123)",
 			},
 		},
 	}
@@ -72,7 +72,7 @@ func TestStringValidatorLengthAtMost(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got := frameworkvalidators.StringValidatorLengthAtMost(testCase.max)
+			got := frameworkvalidators.StringValidatorUTF8LengthAtMost(testCase.max)
 
 			if diff := cmp.Diff(got, testCase.expected); diff != "" {
 				t.Errorf("unexpected difference: %s", diff)
@@ -81,7 +81,7 @@ func TestStringValidatorLengthAtMost(t *testing.T) {
 	}
 }
 
-func TestStringValidatorLengthBetween(t *testing.T) {
+func TestStringValidatorUTF8LengthBetween(t *testing.T) {
 	t.Parallel()
 
 	testCases := map[string]struct {
@@ -98,7 +98,7 @@ func TestStringValidatorLengthBetween(t *testing.T) {
 						Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
 					},
 				},
-				SchemaDefinition: "stringvalidator.LengthBetween(123, 456)",
+				SchemaDefinition: "stringvalidator.UTF8LengthBetween(123, 456)",
 			},
 		},
 	}
@@ -108,7 +108,7 @@ func TestStringValidatorLengthBetween(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got := frameworkvalidators.StringValidatorLengthBetween(testCase.min, testCase.max)
+			got := frameworkvalidators.StringValidatorUTF8LengthBetween(testCase.min, testCase.max)
 
 			if diff := cmp.Diff(got, testCase.expected); diff != "" {
 				t.Errorf("unexpected difference: %s", diff)

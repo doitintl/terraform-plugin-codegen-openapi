@@ -260,6 +260,8 @@ If the field is only present in a schema other than the `read` operation `parame
 | [pattern](https://json-schema.org/draft/2020-12/json-schema-validation.html#name-pattern)             | [`validators`](https://developer.hashicorp.com/terraform/plugin/code-generation/specification#validators)                            |
 | [uniqueItems](https://json-schema.org/draft/2020-12/json-schema-validation.html#name-uniqueItems)     | [`validators`](https://developer.hashicorp.com/terraform/plugin/code-generation/specification#validators)                            |
 
+`minLength` and `maxLength` on a string map to `stringvalidator.UTF8LengthAtLeast`, `UTF8LengthAtMost` or `UTF8LengthBetween`, which count Unicode characters as JSON Schema defines these keywords, not bytes.
+
 A `null` entry in an `enum`, which OpenAPI 3.0 requires for a `nullable` enum to accept `null`, is not mapped to an allowed value in the `OneOf` validator: Terraform already represents `null` as an unset value. An `enum` that only lists `null` produces no validator.
 
 ### Attribute Names

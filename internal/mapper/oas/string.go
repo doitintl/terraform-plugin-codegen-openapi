@@ -109,15 +109,15 @@ func (s *OASSchema) GetStringValidators() []schema.StringValidator {
 
 	if minLength != nil && maxLength != nil {
 		result = append(result, schema.StringValidator{
-			Custom: frameworkvalidators.StringValidatorLengthBetween(*minLength, *maxLength),
+			Custom: frameworkvalidators.StringValidatorUTF8LengthBetween(*minLength, *maxLength),
 		})
 	} else if minLength != nil {
 		result = append(result, schema.StringValidator{
-			Custom: frameworkvalidators.StringValidatorLengthAtLeast(*minLength),
+			Custom: frameworkvalidators.StringValidatorUTF8LengthAtLeast(*minLength),
 		})
 	} else if maxLength != nil {
 		result = append(result, schema.StringValidator{
-			Custom: frameworkvalidators.StringValidatorLengthAtMost(*maxLength),
+			Custom: frameworkvalidators.StringValidatorUTF8LengthAtMost(*maxLength),
 		})
 	}
 
