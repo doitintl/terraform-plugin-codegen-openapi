@@ -4,6 +4,7 @@
 package oas_test
 
 import (
+	"errors"
 	"regexp"
 	"testing"
 
@@ -332,6 +333,138 @@ func TestBuildSchemaFromResponse(t *testing.T) {
 
 			if diff := cmp.Diff(got, testCase.expectedSchema, cmpopts.IgnoreUnexported(base.Schema{}, oas.OASSchema{})); diff != "" {
 				t.Errorf("unexpected difference: %s", diff)
+			}
+		})
+	}
+}
+
+func TestBuildSchemaFromCreateResponse(t *testing.T) {
+	t.Parallel()
+
+	jsonContent := func(description string) *orderedmap.Map[string, *high.MediaType] {
+		return orderedmap.ToOrderedMap(map[string]*high.MediaType{
+			"application/json": {
+				Schema: base.CreateSchemaProxy(&base.Schema{
+					Description: description,
+					Type:        []string{"string"},
+				}),
+			},
+		})
+	}
+	expected := &oas.OASSchema{
+		Type: "string",
+		Schema: &base.Schema{
+			Description: "this is the correct one!",
+			Type:        []string{"string"},
+		},
+	}
+
+	testCases := map[string]struct {
+		op             *high.Operation
+		expectedSchema *oas.OASSchema
+	}{
+		"prefer 201 over 200": {
+			op: &high.Operation{
+				Responses: &high.Responses{
+					Codes: orderedmap.ToOrderedMap(map[string]*high.Response{
+						"200": {Content: jsonContent("this is the dry-run preview, the wrong one!")},
+						"201": {Content: jsonContent("this is the correct one!")},
+					}),
+				},
+			},
+			expectedSchema: expected,
+		},
+		"fallback to 200": {
+			op: &high.Operation{
+				Responses: &high.Responses{
+					Codes: orderedmap.ToOrderedMap(map[string]*high.Response{
+						"202": {Content: jsonContent("this is the wrong one!")},
+						"200": {Content: jsonContent("this is the correct one!")},
+					}),
+				},
+			},
+			expectedSchema: expected,
+		},
+		"fallback to success code in sorted order": {
+			op: &high.Operation{
+				Responses: &high.Responses{
+					Codes: orderedmap.ToOrderedMap(map[string]*high.Response{
+						"304": {Content: jsonContent("this is the wrong one!")},
+						"204": {Content: jsonContent("this is the wrong one!")},
+						"202": {Content: jsonContent("this is the correct one!")},
+					}),
+				},
+			},
+			expectedSchema: expected,
+		},
+	}
+
+	for name, testCase := range testCases {
+
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := oas.BuildSchemaFromCreateResponse(testCase.op, oas.SchemaOpts{}, oas.GlobalSchemaOpts{})
+			if err != nil {
+				t.Fatalf("unexpected error: %s", err)
+			}
+
+			if diff := cmp.Diff(got, testCase.expectedSchema, cmpopts.IgnoreUnexported(base.Schema{}, oas.OASSchema{})); diff != "" {
+				t.Errorf("unexpected difference: %s", diff)
+			}
+		})
+	}
+}
+
+func TestBuildSchemaFromCreateResponse_Errors(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		op *high.Operation
+	}{
+		"nil op": {
+			op: nil,
+		},
+		"nil responses": {
+			op: &high.Operation{
+				Responses: nil,
+			},
+		},
+		"empty response codes": {
+			op: &high.Operation{
+				Responses: &high.Responses{},
+			},
+		},
+		// The 200 next to a 201 is not the created resource, so it must not stand in for a 201 without a schema.
+		"201 response code with no valid schema does not fall back to 200": {
+			op: &high.Operation{
+				Responses: &high.Responses{
+					Codes: orderedmap.ToOrderedMap(map[string]*high.Response{
+						"200": {
+							Content: orderedmap.ToOrderedMap(map[string]*high.MediaType{
+								"application/json": {
+									Schema: base.CreateSchemaProxy(&base.Schema{
+										Description: "this won't be used!",
+										Type:        []string{"string"},
+									}),
+								},
+							}),
+						},
+						"201": {},
+					}),
+				},
+			},
+		},
+	}
+
+	for name, testCase := range testCases {
+
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := oas.BuildSchemaFromCreateResponse(testCase.op, oas.SchemaOpts{}, oas.GlobalSchemaOpts{})
+			if !errors.Is(err, oas.ErrSchemaNotFound) {
+				t.Fatalf("expected %q, got %v", oas.ErrSchemaNotFound, err)
 			}
 		})
 	}

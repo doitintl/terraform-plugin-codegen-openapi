@@ -127,7 +127,7 @@ func generateResourceSchema(logger *slog.Logger, explorerResource explorer.Resou
 	globalSchemaOpts = oas.GlobalSchemaOpts{
 		OverrideComputability: schema.Computed,
 	}
-	createResponseSchema, err := oas.BuildSchemaFromResponse(explorerResource.CreateOp, schemaOpts, globalSchemaOpts)
+	createResponseSchema, err := oas.BuildSchemaFromCreateResponse(explorerResource.CreateOp, schemaOpts, globalSchemaOpts)
 	if err != nil {
 		if errors.Is(err, oas.ErrSchemaNotFound) {
 			// Demote log to INFO if there was no schema found
