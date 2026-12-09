@@ -1768,6 +1768,94 @@ func TestResourceMapper_parameter_name_collisions(t *testing.T) {
 	}
 }
 
+// A create operation that declares a 200 next to its 201 (such as a dry-run preview) must map the 201
+// response: the preview's descriptions and preview-only properties must not reach the resource schema.
+func TestResourceMapper_create_response_prefers_201(t *testing.T) {
+	t.Parallel()
+
+	jsonContent := func(schema *base.SchemaProxy) *orderedmap.Map[string, *high.MediaType] {
+		return orderedmap.ToOrderedMap(map[string]*high.MediaType{
+			"application/json": {Schema: schema},
+		})
+	}
+
+	createOp := createTestCreateOp(base.CreateSchemaProxy(&base.Schema{
+		Type: []string{"object"},
+		Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+			"name": base.CreateSchemaProxy(&base.Schema{
+				Type:        []string{"string"},
+				Description: "hey this is the name!",
+			}),
+		}),
+	}), nil, nil)
+	createOp.Responses = &high.Responses{
+		Codes: orderedmap.ToOrderedMap(map[string]*high.Response{
+			"200": {
+				Content: jsonContent(base.CreateSchemaProxy(&base.Schema{
+					Type: []string{"object"},
+					Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+						"id": base.CreateSchemaProxy(&base.Schema{
+							Type:        []string{"string"},
+							Description: "always null on a dry-run preview, you shouldn't see this description!",
+						}),
+						"would_apply": base.CreateSchemaProxy(&base.Schema{
+							Type:        []string{"boolean"},
+							Description: "only in the dry-run preview, you shouldn't see this attribute!",
+						}),
+					}),
+				})),
+			},
+			"201": {
+				Content: jsonContent(base.CreateSchemaProxy(&base.Schema{
+					Type: []string{"object"},
+					Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+						"id": base.CreateSchemaProxy(&base.Schema{
+							Type:        []string{"string"},
+							Description: "hey this is the id!",
+						}),
+					}),
+				})),
+			},
+		}),
+	}
+
+	mapper := mapper.NewResourceMapper(map[string]explorer.Resource{
+		"test_resource": {
+			CreateOp: createOp,
+			ReadOp:   createTestReadOp(nil, nil),
+		},
+	}, config.Config{})
+	got, err := mapper.MapToIR(slog.Default())
+	if err != nil {
+		t.Fatalf("unexpected error: %s", err)
+	}
+
+	if len(got) != 1 {
+		t.Fatalf("expected only one resource, got: %d", len(got))
+	}
+
+	want := resource.Attributes{
+		{
+			Name: "name",
+			String: &resource.StringAttribute{
+				ComputedOptionalRequired: schema.ComputedOptional,
+				Description:              new("hey this is the name!"),
+			},
+		},
+		{
+			Name: "id",
+			String: &resource.StringAttribute{
+				ComputedOptionalRequired: schema.Computed,
+				Description:              new("hey this is the id!"),
+			},
+		},
+	}
+
+	if diff := cmp.Diff(got[0].Schema.Attributes, want); diff != "" {
+		t.Errorf("unexpected difference: %s", diff)
+	}
+}
+
 func createTestCreateOp(request *base.SchemaProxy, response *base.SchemaProxy, params []*high.Parameter) *high.Operation {
 	return &high.Operation{
 		Parameters: params,

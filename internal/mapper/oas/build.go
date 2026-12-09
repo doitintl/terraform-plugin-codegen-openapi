@@ -30,6 +30,23 @@ func BuildSchemaFromRequest(op *high.Operation, schemaOpts SchemaOpts, globalOpt
 	return getSchemaFromMediaType(op.RequestBody.Content, schemaOpts, globalOpts)
 }
 
+// BuildSchemaFromCreateResponse will extract and build the schema from the response body of a create operation
+//   - Response code 201 will be prioritized, then falls back to the order of BuildSchemaFromResponse (200, then the next available 2xx code)
+//   - A 200 declared next to a 201 describes an exception to creating the resource, such as a dry-run preview or
+//     an idempotent replay, so it must not supply the resource's schema. If the 201 response has no usable schema,
+//     ErrSchemaNotFound is returned rather than falling back to the 200 response.
+//   - Media type will default to "application/json", then continue to the next available media type with a schema
+func BuildSchemaFromCreateResponse(op *high.Operation, schemaOpts SchemaOpts, globalOpts GlobalSchemaOpts) (*OASSchema, error) {
+	if op != nil && op.Responses != nil && op.Responses.Codes != nil {
+		createdResponse, ok := op.Responses.Codes.Get(util.OAS_response_code_created)
+		if ok {
+			return getSchemaFromMediaType(createdResponse.Content, schemaOpts, globalOpts)
+		}
+	}
+
+	return BuildSchemaFromResponse(op, schemaOpts, globalOpts)
+}
+
 // BuildSchemaFromResponse will extract and build the schema from the response body of an operation
 //   - Response codes of 200 and then 201 will be prioritized, then will continue to the next available 2xx code
 //   - Media type will default to "application/json", then continue to the next available media type with a schema

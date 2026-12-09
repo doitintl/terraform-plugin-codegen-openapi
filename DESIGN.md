@@ -46,7 +46,8 @@ In these OAS operations, the generator will search the `create`, `update` and `r
     - Optional. Content-type selection is the same as for the `create` operation's `requestBody`.
     - Merged before the response bodies, so a property only the `update` operation accepts keeps the classification and validators of the schema describing what may be sent, as described in [Resources - Required, Computed or Optional](#resources---required-computed-or-optional).
 3. `create` operation: response body in [responses](https://spec.openapis.org/oas/v3.1.0#responsesObject)
-    - Will attempt to use `200` or `201` response body. If not found, will grab the first available `2xx` response code with a schema (lexicographic order)
+    - Will attempt to use the `201` response body, then `200`. If neither is found, will grab the first available `2xx` response code with a schema (lexicographic order)
+    - A `200` declared next to a `201` describes an exception to creating the resource, such as a dry-run preview or an idempotent replay, so it is never used when a `201` is declared, even if the `201` has no schema
     - Will attempt to use `application/json` content-type first. If not found, will grab the first available content-type with a schema (alphabetical order)
 4. `read` operation: response body in [responses](https://spec.openapis.org/oas/v3.1.0#responsesObject)
     - Will attempt to use `200` or `201` response body. If not found, will grab the first available `2xx` response code with a schema (lexicographic order)
