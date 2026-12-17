@@ -267,6 +267,8 @@ A `null` entry in an `enum`, which OpenAPI 3.0 requires for a `nullable` enum to
 
 Constraints on array `items` and map `additionalProperties` schemas (`enum`, `minLength`, `maxLength`, `pattern`, `minimum`, `maximum`, and nested collection size/uniqueness constraints) are wrapped into element validators (`listvalidator.ValueStringsAre`, `setvalidator.ValueStringsAre`, `mapvalidator.ValueStringsAre`, `ValueInt64sAre`, `ValueFloat64sAre`, `ValueListsAre`, `ValueSetsAre`, `ValueMapsAre`) for non-computed `ListAttribute`, `SetAttribute`, and `MapAttribute` attributes. Untyped `number` items (without `format: float` or `format: double`) map to `NumberType` and do not emit `ValueFloat64sAre`.
 
+`pattern` values that are not valid Go RE2 regular expressions (such as lookaheads) are skipped with a warning instead of emitting `regexp.MustCompile(...)`. Fractional `minimum`/`maximum` bounds on `integer` schemas are rounded inward (`math.Ceil` for `minimum`, `math.Floor` for `maximum`), and string-branch-only validation keywords (`enum`, `pattern`, `minLength`, `maxLength`) are stripped when resolving stringable `oneOf`/`anyOf` unions.
+
 ### Attribute Names
 After all attributes have been [mapped](#oas-types-to-provider-attributes) and any overrides/aliases have been applied, the attribute names mapped from the OAS will be converted (if needed) to valid [Terraform Identifiers](https://developer.hashicorp.com/terraform/language/syntax/configuration#identifiers). This [logic](https://github.com/hashicorp/terraform-plugin-codegen-openapi/blob/main/internal/mapper/util/framework_identifier.go#L25) performs the following, in order:
 1. Removes all characters that are NOT alphanumeric or an underscore

@@ -621,7 +621,99 @@ func TestGetIntegerValidators(t *testing.T) {
 								Path: "github.com/hashicorp/terraform-plugin-framework-validators/int64validator",
 							},
 						},
-						SchemaDefinition: "int64validator.Between(123, 456)",
+						SchemaDefinition: "int64validator.Between(124, 456)",
+					},
+				},
+			},
+		},
+		"minimum-fractional-positive": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:    []string{"integer"},
+					Minimum: new(float64(1.5)),
+				},
+			},
+			expected: []schema.Int64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/int64validator",
+							},
+						},
+						SchemaDefinition: "int64validator.AtLeast(2)",
+					},
+				},
+			},
+		},
+		"maximum-fractional-negative": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:    []string{"integer"},
+					Maximum: new(float64(-1.5)),
+				},
+			},
+			expected: []schema.Int64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/int64validator",
+							},
+						},
+						SchemaDefinition: "int64validator.AtMost(-2)",
+					},
+				},
+			},
+		},
+		"minimum-and-maximum-fractional-symmetric": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:    []string{"integer"},
+					Minimum: new(float64(-1.5)),
+					Maximum: new(float64(1.5)),
+				},
+			},
+			expected: []schema.Int64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/int64validator",
+							},
+						},
+						SchemaDefinition: "int64validator.Between(-1, 1)",
+					},
+				},
+			},
+		},
+		"minimum-and-maximum-fractional-inverted": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:    []string{"integer"},
+					Minimum: new(float64(1.5)),
+					Maximum: new(float64(1.8)),
+				},
+			},
+			expected: []schema.Int64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/int64validator",
+							},
+						},
+						SchemaDefinition: "int64validator.AtLeast(2)",
+					},
+				},
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/int64validator",
+							},
+						},
+						SchemaDefinition: "int64validator.AtMost(1)",
 					},
 				},
 			},

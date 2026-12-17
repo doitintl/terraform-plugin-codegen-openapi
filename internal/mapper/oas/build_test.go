@@ -1882,6 +1882,72 @@ func TestBuildSchema_MultiTypeSiblingKeywords(t *testing.T) {
 				},
 			},
 		},
+		"anyOf with stringable pair - omits branch-specific string validators": {
+			schemaProxy: base.CreateSchemaProxy(&base.Schema{
+				Type: []string{"object"},
+				Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+					"mode": base.CreateSchemaProxy(&base.Schema{
+						AnyOf: []*base.SchemaProxy{
+							base.CreateSchemaProxy(&base.Schema{
+								Type:      []string{"string"},
+								MinLength: new(int64(4)),
+								Pattern:   "^[a-z]+$",
+								Enum: []*yaml.Node{
+									{Kind: yaml.ScalarNode, Value: "auto"},
+								},
+							}),
+							base.CreateSchemaProxy(&base.Schema{
+								Type: []string{"integer"},
+							}),
+						},
+					}),
+				}),
+			}),
+			expectedAttributes: attrmapper.ResourceAttributes{
+				&attrmapper.ResourceStringAttribute{
+					Name:                     "mode",
+					ComputedOptionalRequired: schema.ComputedOptional,
+				},
+			},
+		},
+		"anyOf with nullable string branch - preserves branch string validators": {
+			schemaProxy: base.CreateSchemaProxy(&base.Schema{
+				Type: []string{"object"},
+				Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+					"nullable_mode": base.CreateSchemaProxy(&base.Schema{
+						AnyOf: []*base.SchemaProxy{
+							base.CreateSchemaProxy(&base.Schema{
+								Type: []string{"string"},
+								Enum: []*yaml.Node{
+									{Kind: yaml.ScalarNode, Value: "auto"},
+								},
+							}),
+							base.CreateSchemaProxy(&base.Schema{
+								Type: []string{"null"},
+							}),
+						},
+					}),
+				}),
+			}),
+			expectedAttributes: attrmapper.ResourceAttributes{
+				&attrmapper.ResourceStringAttribute{
+					Name:                     "nullable_mode",
+					ComputedOptionalRequired: schema.ComputedOptional,
+					Validators: []schema.StringValidator{
+						{
+							Custom: &schema.CustomValidator{
+								Imports: []code.Import{
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
+									},
+								},
+								SchemaDefinition: "stringvalidator.OneOf(\n\"auto\",\n)",
+							},
+						},
+					},
+				},
+			},
+		},
 	}
 
 	for name, testCase := range testCases {

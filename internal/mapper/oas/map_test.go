@@ -984,6 +984,36 @@ func TestGetMapValidators(t *testing.T) {
 				},
 			},
 		},
+		"float64-bounds-values": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type: []string{"object"},
+					AdditionalProperties: &base.DynamicValue[*base.SchemaProxy, bool]{
+						A: base.CreateSchemaProxy(&base.Schema{
+							Type:    []string{"number"},
+							Format:  "double",
+							Minimum: new(0.5),
+							Maximum: new(9.5),
+						}),
+					},
+				},
+			},
+			expected: []schema.MapValidator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator",
+							},
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "mapvalidator.ValueFloat64sAre(\nfloat64validator.Between(0.5, 9.5),\n)",
+					},
+				},
+			},
+		},
 	}
 
 	for name, testCase := range testCases {

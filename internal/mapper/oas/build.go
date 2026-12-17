@@ -229,14 +229,29 @@ func getMultiTypeSchema(composer *base.Schema, proxyOne *base.SchemaProxy, proxy
 		return overlaySiblings(composer, firstSchema, dontOverlayTypeInfo)
 	}
 
-	// Check for string type, if the other type can be represented as a string, return the string type
+	// Check for string type, if the other type can be represented as a string, return the string type.
+	// Strip string-branch-only validation keywords (enum, pattern, minLength, maxLength) because they
+	// apply only to the string branch and would reject valid values from the numeric/boolean branch;
+	// composing-schema siblings overlaid afterward still apply to the whole union.
 	if firstType == util.OAS_type_string && isStringableType(secondType) {
-		return overlaySiblings(composer, firstSchema, dontOverlayTypeInfo)
+		return overlaySiblings(composer, stripStringBranchValidators(firstSchema), dontOverlayTypeInfo)
 	} else if secondType == util.OAS_type_string && isStringableType(firstType) {
-		return overlaySiblings(composer, secondSchema, dontOverlayTypeInfo)
+		return overlaySiblings(composer, stripStringBranchValidators(secondSchema), dontOverlayTypeInfo)
 	}
 
 	return nil, SchemaErrorFromNode(fmt.Errorf("[%s %s] - %w", firstType, secondType, ErrMultiTypeSchema), firstSchema, Type)
+}
+
+func stripStringBranchValidators(s *base.Schema) *base.Schema {
+	if s == nil {
+		return nil
+	}
+	stripped := *s
+	stripped.Enum = nil
+	stripped.Pattern = ""
+	stripped.MinLength = nil
+	stripped.MaxLength = nil
+	return &stripped
 }
 
 // Arguments for overlaySiblings' allowTypeInfo parameter.

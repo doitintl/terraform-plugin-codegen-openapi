@@ -4,6 +4,7 @@
 package frameworkvalidators
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -109,8 +110,14 @@ func StringValidatorOneOf(values []string) *schema.CustomValidator {
 }
 
 // StringValidatorRegexMatches returns a custom validator mapped to the
-// stringvalidator package RegexMatches function.
+// stringvalidator package RegexMatches function. If pattern is not valid Go
+// RE2 regular expression syntax, nil is returned so generated providers do not
+// panic during schema construction.
 func StringValidatorRegexMatches(pattern, message string) *schema.CustomValidator {
+	if _, err := regexp.Compile(pattern); err != nil {
+		return nil
+	}
+
 	var schemaDefinition strings.Builder
 
 	schemaDefinition.WriteString(StringValidatorPackage)

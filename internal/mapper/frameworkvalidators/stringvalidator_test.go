@@ -223,6 +223,11 @@ func TestStringValidatorRegexMatches(t *testing.T) {
 				SchemaDefinition: "stringvalidator.RegexMatches(regexp.MustCompile(\"^[a-zA-Z0-9]*$\"), \"must contain alphanumeric characters\")",
 			},
 		},
+		"unsupported go regexp lookahead returns nil": {
+			pattern:  "^(?=.*[A-Z]).+$",
+			message:  "",
+			expected: nil,
+		},
 	}
 
 	for name, testCase := range testCases {

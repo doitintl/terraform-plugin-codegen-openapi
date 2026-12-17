@@ -137,5 +137,33 @@ func (s *OASSchema) GetFloatValidators() []schema.Float64Validator {
 		}
 	}
 
+	minimum := s.Schema.Minimum
+	maximum := s.Schema.Maximum
+
+	if minimum != nil && maximum != nil {
+		if *minimum <= *maximum {
+			result = append(result, schema.Float64Validator{
+				Custom: frameworkvalidators.Float64ValidatorBetween(*minimum, *maximum),
+			})
+		} else {
+			result = append(result,
+				schema.Float64Validator{
+					Custom: frameworkvalidators.Float64ValidatorAtLeast(*minimum),
+				},
+				schema.Float64Validator{
+					Custom: frameworkvalidators.Float64ValidatorAtMost(*maximum),
+				},
+			)
+		}
+	} else if minimum != nil {
+		result = append(result, schema.Float64Validator{
+			Custom: frameworkvalidators.Float64ValidatorAtLeast(*minimum),
+		})
+	} else if maximum != nil {
+		result = append(result, schema.Float64Validator{
+			Custom: frameworkvalidators.Float64ValidatorAtMost(*maximum),
+		})
+	}
+
 	return result
 }

@@ -910,6 +910,137 @@ func TestBuildCollectionResource(t *testing.T) {
 				},
 			},
 		},
+		"unsupported-and-bounds-edge-cases": {
+			schema: &base.Schema{
+				Type: []string{"object"},
+				Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+					"float64_bounds": base.CreateSchemaProxy(&base.Schema{
+						Type: []string{"array"},
+						Items: &base.DynamicValue[*base.SchemaProxy, bool]{
+							A: base.CreateSchemaProxy(&base.Schema{
+								Type:    []string{"number"},
+								Format:  "double",
+								Minimum: new(0.5),
+								Maximum: new(9.5),
+							}),
+						},
+					}),
+					"int64_fractional_min": base.CreateSchemaProxy(&base.Schema{
+						Type: []string{"array"},
+						Items: &base.DynamicValue[*base.SchemaProxy, bool]{
+							A: base.CreateSchemaProxy(&base.Schema{
+								Type:    []string{"integer"},
+								Format:  "int64",
+								Minimum: new(1.5),
+							}),
+						},
+					}),
+					"stringable_union_items": base.CreateSchemaProxy(&base.Schema{
+						Type: []string{"array"},
+						Items: &base.DynamicValue[*base.SchemaProxy, bool]{
+							A: base.CreateSchemaProxy(&base.Schema{
+								AnyOf: []*base.SchemaProxy{
+									base.CreateSchemaProxy(&base.Schema{
+										Type: []string{"string"},
+										Enum: []*yaml.Node{
+											{Kind: yaml.ScalarNode, Value: "auto"},
+										},
+									}),
+									base.CreateSchemaProxy(&base.Schema{
+										Type: []string{"integer"},
+									}),
+								},
+							}),
+						},
+					}),
+					"unsupported_pattern_items": base.CreateSchemaProxy(&base.Schema{
+						Type: []string{"array"},
+						Items: &base.DynamicValue[*base.SchemaProxy, bool]{
+							A: base.CreateSchemaProxy(&base.Schema{
+								Type:      []string{"string"},
+								MinLength: new(int64(2)),
+								Pattern:   "^(?=.*[A-Z]).+$",
+							}),
+						},
+					}),
+				}),
+			},
+			expectedAttributes: attrmapper.ResourceAttributes{
+				&attrmapper.ResourceListAttribute{
+					Name:                     "float64_bounds",
+					ComputedOptionalRequired: schema.ComputedOptional,
+					ElementType: schema.ElementType{
+						Float64: &schema.Float64Type{},
+					},
+					Validators: []schema.ListValidator{
+						{
+							Custom: &schema.CustomValidator{
+								Imports: []code.Import{
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator",
+									},
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+									},
+								},
+								SchemaDefinition: "listvalidator.ValueFloat64sAre(\nfloat64validator.Between(0.5, 9.5),\n)",
+							},
+						},
+					},
+				},
+				&attrmapper.ResourceListAttribute{
+					Name:                     "int64_fractional_min",
+					ComputedOptionalRequired: schema.ComputedOptional,
+					ElementType: schema.ElementType{
+						Int64: &schema.Int64Type{},
+					},
+					Validators: []schema.ListValidator{
+						{
+							Custom: &schema.CustomValidator{
+								Imports: []code.Import{
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator",
+									},
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/int64validator",
+									},
+								},
+								SchemaDefinition: "listvalidator.ValueInt64sAre(\nint64validator.AtLeast(2),\n)",
+							},
+						},
+					},
+				},
+				&attrmapper.ResourceListAttribute{
+					Name:                     "stringable_union_items",
+					ComputedOptionalRequired: schema.ComputedOptional,
+					ElementType: schema.ElementType{
+						String: &schema.StringType{},
+					},
+				},
+				&attrmapper.ResourceListAttribute{
+					Name:                     "unsupported_pattern_items",
+					ComputedOptionalRequired: schema.ComputedOptional,
+					ElementType: schema.ElementType{
+						String: &schema.StringType{},
+					},
+					Validators: []schema.ListValidator{
+						{
+							Custom: &schema.CustomValidator{
+								Imports: []code.Import{
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator",
+									},
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
+									},
+								},
+								SchemaDefinition: "listvalidator.ValueStringsAre(\nstringvalidator.UTF8LengthAtLeast(2),\n)",
+							},
+						},
+					},
+				},
+			},
+		},
 	}
 
 	for name, testCase := range testCases {

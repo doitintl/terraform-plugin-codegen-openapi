@@ -4,6 +4,8 @@
 package oas
 
 import (
+	"log/slog"
+
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/attrmapper"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/frameworkvalidators"
 	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
@@ -122,11 +124,16 @@ func (s *OASSchema) GetStringValidators() []schema.StringValidator {
 	}
 
 	if s.Schema.Pattern != "" {
-		result = append(result, schema.StringValidator{
-			// Friendly regex message could be added later via configuration or
-			// custom annotation.
-			Custom: frameworkvalidators.StringValidatorRegexMatches(s.Schema.Pattern, ""),
-		})
+		// Friendly regex message could be added later via configuration or
+		// custom annotation.
+		customValidator := frameworkvalidators.StringValidatorRegexMatches(s.Schema.Pattern, "")
+		if customValidator == nil {
+			slog.Warn("skipping pattern validator: unsupported Go regexp syntax", "pattern", s.Schema.Pattern)
+		} else {
+			result = append(result, schema.StringValidator{
+				Custom: customValidator,
+			})
+		}
 	}
 
 	return result

@@ -48,3 +48,59 @@ func Float64ValidatorOneOf(values []float64) *schema.CustomValidator {
 		SchemaDefinition: schemaDefinition.String(),
 	}
 }
+
+// Float64ValidatorAtLeast returns a custom validator mapped to the
+// float64validator package AtLeast function.
+func Float64ValidatorAtLeast(minimum float64) *schema.CustomValidator {
+	var schemaDefinition strings.Builder
+
+	schemaDefinition.WriteString(Float64ValidatorPackage)
+	schemaDefinition.WriteString(".AtLeast(")
+	schemaDefinition.WriteString(strconv.FormatFloat(minimum, 'f', -1, 64))
+	schemaDefinition.WriteString(")")
+
+	return &schema.CustomValidator{
+		Imports: []code.Import{
+			Float64ValidatorCodeImport,
+		},
+		SchemaDefinition: schemaDefinition.String(),
+	}
+}
+
+// Float64ValidatorAtMost returns a custom validator mapped to the
+// float64validator package AtMost function.
+func Float64ValidatorAtMost(maximum float64) *schema.CustomValidator {
+	var schemaDefinition strings.Builder
+
+	schemaDefinition.WriteString(Float64ValidatorPackage)
+	schemaDefinition.WriteString(".AtMost(")
+	schemaDefinition.WriteString(strconv.FormatFloat(maximum, 'f', -1, 64))
+	schemaDefinition.WriteString(")")
+
+	return &schema.CustomValidator{
+		Imports: []code.Import{
+			Float64ValidatorCodeImport,
+		},
+		SchemaDefinition: schemaDefinition.String(),
+	}
+}
+
+// Float64ValidatorBetween returns a custom validator mapped to the
+// float64validator package Between function.
+func Float64ValidatorBetween(minimum, maximum float64) *schema.CustomValidator {
+	var schemaDefinition strings.Builder
+
+	schemaDefinition.WriteString(Float64ValidatorPackage)
+	schemaDefinition.WriteString(".Between(")
+	schemaDefinition.WriteString(strconv.FormatFloat(minimum, 'f', -1, 64))
+	schemaDefinition.WriteString(", ")
+	schemaDefinition.WriteString(strconv.FormatFloat(maximum, 'f', -1, 64))
+	schemaDefinition.WriteString(")")
+
+	return &schema.CustomValidator{
+		Imports: []code.Import{
+			Float64ValidatorCodeImport,
+		},
+		SchemaDefinition: schemaDefinition.String(),
+	}
+}

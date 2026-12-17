@@ -616,6 +616,40 @@ components:
           type: object
           additionalProperties:
             $ref: "#/components/schemas/day_enum"
+        float64_bounds_items:
+          type: array
+          items:
+            type: number
+            format: double
+            minimum: 0.5
+            maximum: 9.5
+        map_float64_bounds_values:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+            minimum: 0.5
+        int64_fractional_bounds_items:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1.5
+            maximum: 9.5
+        unsupported_pattern_items:
+          type: array
+          items:
+            type: string
+            minLength: 2
+            pattern: "^(?=.*[A-Z]).+$"
+        stringable_union_items:
+          type: array
+          items:
+            anyOf:
+            - type: string
+              enum:
+              - auto
+            - type: integer
     array_item_validators_response:
       type: object
       properties:

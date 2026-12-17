@@ -4,6 +4,8 @@
 package oas
 
 import (
+	"math"
+
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/attrmapper"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/frameworkvalidators"
 	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
@@ -105,16 +107,29 @@ func (s *OASSchema) GetIntegerValidators() []schema.Int64Validator {
 	maximum := s.Schema.Maximum
 
 	if minimum != nil && maximum != nil {
-		result = append(result, schema.Int64Validator{
-			Custom: frameworkvalidators.Int64ValidatorBetween(int64(*minimum), int64(*maximum)),
-		})
+		minInt := int64(math.Ceil(*minimum))
+		maxInt := int64(math.Floor(*maximum))
+		if minInt <= maxInt {
+			result = append(result, schema.Int64Validator{
+				Custom: frameworkvalidators.Int64ValidatorBetween(minInt, maxInt),
+			})
+		} else {
+			result = append(result,
+				schema.Int64Validator{
+					Custom: frameworkvalidators.Int64ValidatorAtLeast(minInt),
+				},
+				schema.Int64Validator{
+					Custom: frameworkvalidators.Int64ValidatorAtMost(maxInt),
+				},
+			)
+		}
 	} else if minimum != nil {
 		result = append(result, schema.Int64Validator{
-			Custom: frameworkvalidators.Int64ValidatorAtLeast(int64(*minimum)),
+			Custom: frameworkvalidators.Int64ValidatorAtLeast(int64(math.Ceil(*minimum))),
 		})
 	} else if maximum != nil {
 		result = append(result, schema.Int64Validator{
-			Custom: frameworkvalidators.Int64ValidatorAtMost(int64(*maximum)),
+			Custom: frameworkvalidators.Int64ValidatorAtMost(int64(math.Floor(*maximum))),
 		})
 	}
 

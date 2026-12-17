@@ -1044,6 +1044,102 @@ func TestGetFloatValidators(t *testing.T) {
 			},
 			expected: nil,
 		},
+		"minimum": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:    []string{"number"},
+					Format:  "double",
+					Minimum: new(0.5),
+				},
+			},
+			expected: []schema.Float64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.AtLeast(0.5)",
+					},
+				},
+			},
+		},
+		"maximum": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:    []string{"number"},
+					Format:  "float",
+					Maximum: new(9.5),
+				},
+			},
+			expected: []schema.Float64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.AtMost(9.5)",
+					},
+				},
+			},
+		},
+		"minimum-and-maximum": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:    []string{"number"},
+					Format:  "double",
+					Minimum: new(0.5),
+					Maximum: new(9.5),
+				},
+			},
+			expected: []schema.Float64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.Between(0.5, 9.5)",
+					},
+				},
+			},
+		},
+		"minimum-greater-than-maximum": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:    []string{"number"},
+					Format:  "double",
+					Minimum: new(9.5),
+					Maximum: new(0.5),
+				},
+			},
+			expected: []schema.Float64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.AtLeast(9.5)",
+					},
+				},
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.AtMost(0.5)",
+					},
+				},
+			},
+		},
 	}
 
 	for name, testCase := range testCases {

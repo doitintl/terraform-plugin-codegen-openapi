@@ -698,6 +698,27 @@ func TestGetStringValidators(t *testing.T) {
 				},
 			},
 		},
+		"unsupported-go-pattern-skips-regex-validator": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:      []string{"string"},
+					MinLength: new(int64(2)),
+					Pattern:   "^(?=.*[A-Z]).+$",
+				},
+			},
+			expected: []schema.StringValidator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
+							},
+						},
+						SchemaDefinition: "stringvalidator.UTF8LengthAtLeast(2)",
+					},
+				},
+			},
+		},
 	}
 
 	for name, testCase := range testCases {
