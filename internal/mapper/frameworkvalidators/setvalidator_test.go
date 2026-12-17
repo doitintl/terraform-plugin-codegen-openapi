@@ -116,3 +116,125 @@ func TestSetValidatorSizeBetween(t *testing.T) {
 		})
 	}
 }
+
+func TestSetValidatorValueAre(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		got      *schema.CustomValidator
+		expected *schema.CustomValidator
+	}{
+		"nil": {
+			got:      frameworkvalidators.SetValidatorValueStringsAre(),
+			expected: nil,
+		},
+		"strings": {
+			got: frameworkvalidators.SetValidatorValueStringsAre(
+				frameworkvalidators.StringValidatorUTF8LengthAtLeast(2),
+				frameworkvalidators.StringValidatorRegexMatches("^[a-z]+$", ""),
+			),
+			expected: &schema.CustomValidator{
+				Imports: []code.Import{
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/setvalidator",
+					},
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
+					},
+					{
+						Path: "regexp",
+					},
+				},
+				SchemaDefinition: "setvalidator.ValueStringsAre(\nstringvalidator.UTF8LengthAtLeast(2),\nstringvalidator.RegexMatches(regexp.MustCompile(\"^[a-z]+$\"), \"\"),\n)",
+			},
+		},
+		"int64s": {
+			got: frameworkvalidators.SetValidatorValueInt64sAre(
+				frameworkvalidators.Int64ValidatorAtLeast(1),
+			),
+			expected: &schema.CustomValidator{
+				Imports: []code.Import{
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/setvalidator",
+					},
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/int64validator",
+					},
+				},
+				SchemaDefinition: "setvalidator.ValueInt64sAre(\nint64validator.AtLeast(1),\n)",
+			},
+		},
+		"float64s": {
+			got: frameworkvalidators.SetValidatorValueFloat64sAre(
+				frameworkvalidators.Float64ValidatorOneOf([]float64{1.25}),
+			),
+			expected: &schema.CustomValidator{
+				Imports: []code.Import{
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/setvalidator",
+					},
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+					},
+				},
+				SchemaDefinition: "setvalidator.ValueFloat64sAre(\nfloat64validator.OneOf(\n1.25,\n),\n)",
+			},
+		},
+		"lists": {
+			got: frameworkvalidators.SetValidatorValueListsAre(
+				frameworkvalidators.ListValidatorUniqueValues(),
+			),
+			expected: &schema.CustomValidator{
+				Imports: []code.Import{
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/setvalidator",
+					},
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator",
+					},
+				},
+				SchemaDefinition: "setvalidator.ValueListsAre(\nlistvalidator.UniqueValues(),\n)",
+			},
+		},
+		"sets deduplicates setvalidator import": {
+			got: frameworkvalidators.SetValidatorValueSetsAre(
+				frameworkvalidators.SetValidatorSizeAtMost(3),
+			),
+			expected: &schema.CustomValidator{
+				Imports: []code.Import{
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/setvalidator",
+					},
+				},
+				SchemaDefinition: "setvalidator.ValueSetsAre(\nsetvalidator.SizeAtMost(3),\n)",
+			},
+		},
+		"maps": {
+			got: frameworkvalidators.SetValidatorValueMapsAre(
+				frameworkvalidators.MapValidatorSizeAtLeast(1),
+			),
+			expected: &schema.CustomValidator{
+				Imports: []code.Import{
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/setvalidator",
+					},
+					{
+						Path: "github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator",
+					},
+				},
+				SchemaDefinition: "setvalidator.ValueMapsAre(\nmapvalidator.SizeAtLeast(1),\n)",
+			},
+		},
+	}
+
+	for name, testCase := range testCases {
+
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if diff := cmp.Diff(testCase.got, testCase.expected); diff != "" {
+				t.Errorf("unexpected difference: %s", diff)
+			}
+		})
+	}
+}

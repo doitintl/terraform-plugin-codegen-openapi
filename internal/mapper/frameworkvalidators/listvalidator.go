@@ -94,3 +94,39 @@ func ListValidatorUniqueValues() *schema.CustomValidator {
 		SchemaDefinition: schemaDefinition.String(),
 	}
 }
+
+// ListValidatorValueStringsAre returns a custom validator mapped to the
+// listvalidator package ValueStringsAre function.
+func ListValidatorValueStringsAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(ListValidatorPackage, ListValidatorCodeImport, "ValueStringsAre", elementValidators)
+}
+
+// ListValidatorValueInt64sAre returns a custom validator mapped to the
+// listvalidator package ValueInt64sAre function.
+func ListValidatorValueInt64sAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(ListValidatorPackage, ListValidatorCodeImport, "ValueInt64sAre", elementValidators)
+}
+
+// ListValidatorValueFloat64sAre returns a custom validator mapped to the
+// listvalidator package ValueFloat64sAre function.
+func ListValidatorValueFloat64sAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(ListValidatorPackage, ListValidatorCodeImport, "ValueFloat64sAre", elementValidators)
+}
+
+// ListValidatorValueListsAre returns a custom validator mapped to the
+// listvalidator package ValueListsAre function.
+func ListValidatorValueListsAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(ListValidatorPackage, ListValidatorCodeImport, "ValueListsAre", elementValidators)
+}
+
+// ListValidatorValueSetsAre returns a custom validator mapped to the
+// listvalidator package ValueSetsAre function.
+func ListValidatorValueSetsAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(ListValidatorPackage, ListValidatorCodeImport, "ValueSetsAre", elementValidators)
+}
+
+// ListValidatorValueMapsAre returns a custom validator mapped to the
+// listvalidator package ValueMapsAre function.
+func ListValidatorValueMapsAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(ListValidatorPackage, ListValidatorCodeImport, "ValueMapsAre", elementValidators)
+}

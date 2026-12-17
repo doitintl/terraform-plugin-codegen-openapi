@@ -78,3 +78,39 @@ func SetValidatorSizeBetween(minimum, maximum int64) *schema.CustomValidator {
 		SchemaDefinition: schemaDefinition.String(),
 	}
 }
+
+// SetValidatorValueStringsAre returns a custom validator mapped to the
+// setvalidator package ValueStringsAre function.
+func SetValidatorValueStringsAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(SetValidatorPackage, SetValidatorCodeImport, "ValueStringsAre", elementValidators)
+}
+
+// SetValidatorValueInt64sAre returns a custom validator mapped to the
+// setvalidator package ValueInt64sAre function.
+func SetValidatorValueInt64sAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(SetValidatorPackage, SetValidatorCodeImport, "ValueInt64sAre", elementValidators)
+}
+
+// SetValidatorValueFloat64sAre returns a custom validator mapped to the
+// setvalidator package ValueFloat64sAre function.
+func SetValidatorValueFloat64sAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(SetValidatorPackage, SetValidatorCodeImport, "ValueFloat64sAre", elementValidators)
+}
+
+// SetValidatorValueListsAre returns a custom validator mapped to the
+// setvalidator package ValueListsAre function.
+func SetValidatorValueListsAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(SetValidatorPackage, SetValidatorCodeImport, "ValueListsAre", elementValidators)
+}
+
+// SetValidatorValueSetsAre returns a custom validator mapped to the
+// setvalidator package ValueSetsAre function.
+func SetValidatorValueSetsAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(SetValidatorPackage, SetValidatorCodeImport, "ValueSetsAre", elementValidators)
+}
+
+// SetValidatorValueMapsAre returns a custom validator mapped to the
+// setvalidator package ValueMapsAre function.
+func SetValidatorValueMapsAre(elementValidators ...*schema.CustomValidator) *schema.CustomValidator {
+	return wrapElementValidators(SetValidatorPackage, SetValidatorCodeImport, "ValueMapsAre", elementValidators)
+}

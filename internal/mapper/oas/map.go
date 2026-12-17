@@ -43,7 +43,7 @@ func (s *OASSchema) BuildMapResource(name string, computability schema.ComputedO
 		}
 
 		if computability != schema.Computed {
-			result.Validators = s.GetMapValidators()
+			result.Validators = s.getMapValidators(nil)
 		}
 
 		return result, nil
@@ -63,7 +63,7 @@ func (s *OASSchema) BuildMapResource(name string, computability schema.ComputedO
 	}
 
 	if computability != schema.Computed {
-		result.Validators = s.GetMapValidators()
+		result.Validators = s.getMapValidators(mapSchema)
 	}
 
 	return result, nil
@@ -101,7 +101,7 @@ func (s *OASSchema) BuildMapDataSource(name string, computability schema.Compute
 		}
 
 		if computability != schema.Computed {
-			result.Validators = s.GetMapValidators()
+			result.Validators = s.getMapValidators(nil)
 		}
 
 		return result, nil
@@ -121,7 +121,7 @@ func (s *OASSchema) BuildMapDataSource(name string, computability schema.Compute
 	}
 
 	if computability != schema.Computed {
-		result.Validators = s.GetMapValidators()
+		result.Validators = s.getMapValidators(mapSchema)
 	}
 
 	return result, nil
@@ -156,7 +156,7 @@ func (s *OASSchema) BuildMapProvider(name string, optionalOrRequired schema.Opti
 			OptionalRequired:   optionalOrRequired,
 			DeprecationMessage: s.GetDeprecationMessage(),
 			Description:        s.GetDescription(),
-			Validators:         s.GetMapValidators(),
+			Validators:         s.getMapValidators(nil),
 		}
 
 		return result, nil
@@ -173,7 +173,7 @@ func (s *OASSchema) BuildMapProvider(name string, optionalOrRequired schema.Opti
 		OptionalRequired:   optionalOrRequired,
 		DeprecationMessage: s.GetDeprecationMessage(),
 		Description:        s.GetDescription(),
-		Validators:         s.GetMapValidators(),
+		Validators:         s.getMapValidators(mapSchema),
 	}
 
 	return result, nil
@@ -206,7 +206,36 @@ func (s *OASSchema) BuildMapElementType() (schema.ElementType, *SchemaError) {
 	}, nil
 }
 
+var mapElementValidatorWrappers = elementValidatorWrappers{
+	strings:  frameworkvalidators.MapValidatorValueStringsAre,
+	int64s:   frameworkvalidators.MapValidatorValueInt64sAre,
+	float64s: frameworkvalidators.MapValidatorValueFloat64sAre,
+	lists:    frameworkvalidators.MapValidatorValueListsAre,
+	sets:     frameworkvalidators.MapValidatorValueSetsAre,
+	maps:     frameworkvalidators.MapValidatorValueMapsAre,
+}
+
+func (s *OASSchema) buildMapValueSchema() *OASSchema {
+	if !s.IsMap() {
+		return nil
+	}
+
+	schemaOpts := SchemaOpts{
+		Ignores: s.SchemaOpts.Ignores,
+	}
+	mapSchema, err := BuildSchema(s.Schema.AdditionalProperties.A, schemaOpts, s.GlobalSchemaOpts)
+	if err != nil {
+		return nil
+	}
+
+	return mapSchema
+}
+
 func (s *OASSchema) GetMapValidators() []schema.MapValidator {
+	return s.getMapValidators(s.buildMapValueSchema())
+}
+
+func (s *OASSchema) getMapValidators(valueSchema *OASSchema) []schema.MapValidator {
 	var result []schema.MapValidator
 
 	minProperties := s.Schema.MinProperties
@@ -224,6 +253,14 @@ func (s *OASSchema) GetMapValidators() []schema.MapValidator {
 		result = append(result, schema.MapValidator{
 			Custom: frameworkvalidators.MapValidatorSizeAtMost(*maxProperties),
 		})
+	}
+
+	if valueSchema != nil {
+		if elemValidator := valueSchema.buildElementValidator(mapElementValidatorWrappers); elemValidator != nil {
+			result = append(result, schema.MapValidator{
+				Custom: elemValidator,
+			})
+		}
 	}
 
 	return result

@@ -52,6 +52,14 @@ resources:
       path: /parents/{parent_id}/children/{child_id}
       method: PATCH
 
+  array_item_validators:
+    create:
+      path: /array_item_validators
+      method: POST
+    read:
+      path: /array_item_validators
+      method: GET
+
 data_sources:
   nested_collections:
     read:
@@ -77,4 +85,8 @@ data_sources:
   composition_siblings:
     read:
       path: /composition_siblings
+      method: GET
+  array_item_validators:
+    read:
+      path: /array_item_validators
       method: GET

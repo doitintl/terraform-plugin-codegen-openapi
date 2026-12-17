@@ -1,6 +1,47 @@
 {
 	"datasources": [
 		{
+			"name": "array_item_validators",
+			"schema": {
+				"attributes": [
+					{
+						"name": "days_filter",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"string": {}
+							},
+							"description": "Filter by day enum",
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+											}
+										],
+										"schema_definition": "listvalidator.ValueStringsAre(\nstringvalidator.OneOf(\n\"monday\",\n\"tuesday\",\n),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "computed_days",
+						"list": {
+							"computed_optional_required": "computed",
+							"element_type": {
+								"string": {}
+							}
+						}
+					}
+				]
+			}
+		},
+		{
 			"name": "composition_siblings",
 			"schema": {
 				"attributes": [
@@ -354,6 +395,241 @@
 		}
 	},
 	"resources": [
+		{
+			"name": "array_item_validators",
+			"schema": {
+				"attributes": [
+					{
+						"name": "days",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"string": {}
+							},
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											}
+										],
+										"schema_definition": "listvalidator.UniqueValues()"
+									}
+								},
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+											}
+										],
+										"schema_definition": "listvalidator.ValueStringsAre(\nstringvalidator.OneOf(\n\"monday\",\n\"tuesday\",\n),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "float64_items",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"float64": {}
+							},
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/float64validator"
+											}
+										],
+										"schema_definition": "listvalidator.ValueFloat64sAre(\nfloat64validator.OneOf(\n1.5,\n2.5,\n),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "int64_items",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"int64": {}
+							},
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+											}
+										],
+										"schema_definition": "listvalidator.ValueInt64sAre(\nint64validator.OneOf(\n1,\n5,\n),\nint64validator.Between(1, 10),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "map_enum_values",
+						"map": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"string": {}
+							},
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+											}
+										],
+										"schema_definition": "mapvalidator.ValueStringsAre(\nstringvalidator.OneOf(\n\"monday\",\n\"tuesday\",\n),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "nested_list_enum_items",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"list": {
+									"element_type": {
+										"string": {}
+									}
+								}
+							},
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+											}
+										],
+										"schema_definition": "listvalidator.ValueListsAre(\nlistvalidator.ValueStringsAre(\nstringvalidator.OneOf(\n\"monday\",\n\"tuesday\",\n),\n),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "nullable_enum_items",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"string": {}
+							},
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+											}
+										],
+										"schema_definition": "listvalidator.ValueStringsAre(\nstringvalidator.OneOf(\n\"a\",\n),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "tags_set",
+						"set": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"string": {}
+							},
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+											},
+											{
+												"path": "regexp"
+											}
+										],
+										"schema_definition": "setvalidator.ValueStringsAre(\nstringvalidator.UTF8LengthBetween(2, 10),\nstringvalidator.RegexMatches(regexp.MustCompile(\"^[a-z]+$\"), \"\"),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "untyped_number_items",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"number": {}
+							}
+						}
+					},
+					{
+						"name": "computed_days",
+						"list": {
+							"computed_optional_required": "computed",
+							"element_type": {
+								"string": {}
+							}
+						}
+					},
+					{
+						"name": "days_filter",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"string": {}
+							},
+							"description": "Filter by day enum",
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+											}
+										],
+										"schema_definition": "listvalidator.ValueStringsAre(\nstringvalidator.OneOf(\n\"monday\",\n\"tuesday\",\n),\n)"
+									}
+								}
+							]
+						}
+					}
+				]
+			}
+		},
 		{
 			"name": "composition_siblings",
 			"schema": {

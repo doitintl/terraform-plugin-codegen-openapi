@@ -44,7 +44,7 @@ func (s *OASSchema) BuildCollectionResource(name string, computability schema.Co
 			}
 
 			if computability != schema.Computed {
-				result.Validators = s.GetSetValidators()
+				result.Validators = s.getSetValidators(nil)
 			}
 
 			return result, nil
@@ -61,7 +61,7 @@ func (s *OASSchema) BuildCollectionResource(name string, computability schema.Co
 		}
 
 		if computability != schema.Computed {
-			result.Validators = s.GetListValidators()
+			result.Validators = s.getListValidators(nil)
 		}
 
 		return result, nil
@@ -82,7 +82,7 @@ func (s *OASSchema) BuildCollectionResource(name string, computability schema.Co
 		}
 
 		if computability != schema.Computed {
-			result.Validators = s.GetSetValidators()
+			result.Validators = s.getSetValidators(itemSchema)
 		}
 
 		return result, nil
@@ -97,7 +97,7 @@ func (s *OASSchema) BuildCollectionResource(name string, computability schema.Co
 	}
 
 	if computability != schema.Computed {
-		result.Validators = s.GetListValidators()
+		result.Validators = s.getListValidators(itemSchema)
 	}
 
 	return result, nil
@@ -136,7 +136,7 @@ func (s *OASSchema) BuildCollectionDataSource(name string, computability schema.
 			}
 
 			if computability != schema.Computed {
-				result.Validators = s.GetSetValidators()
+				result.Validators = s.getSetValidators(nil)
 			}
 
 			return result, nil
@@ -153,7 +153,7 @@ func (s *OASSchema) BuildCollectionDataSource(name string, computability schema.
 		}
 
 		if computability != schema.Computed {
-			result.Validators = s.GetListValidators()
+			result.Validators = s.getListValidators(nil)
 		}
 
 		return result, nil
@@ -175,7 +175,7 @@ func (s *OASSchema) BuildCollectionDataSource(name string, computability schema.
 		}
 
 		if computability != schema.Computed {
-			result.Validators = s.GetSetValidators()
+			result.Validators = s.getSetValidators(itemSchema)
 		}
 
 		return result, nil
@@ -190,7 +190,7 @@ func (s *OASSchema) BuildCollectionDataSource(name string, computability schema.
 	}
 
 	if computability != schema.Computed {
-		result.Validators = s.GetListValidators()
+		result.Validators = s.getListValidators(itemSchema)
 	}
 
 	return result, nil
@@ -226,7 +226,7 @@ func (s *OASSchema) BuildCollectionProvider(name string, optionalOrRequired sche
 				OptionalRequired:   optionalOrRequired,
 				DeprecationMessage: s.GetDeprecationMessage(),
 				Description:        s.GetDescription(),
-				Validators:         s.GetSetValidators(),
+				Validators:         s.getSetValidators(nil),
 			}
 
 			return result, nil
@@ -240,7 +240,7 @@ func (s *OASSchema) BuildCollectionProvider(name string, optionalOrRequired sche
 			OptionalRequired:   optionalOrRequired,
 			DeprecationMessage: s.GetDeprecationMessage(),
 			Description:        s.GetDescription(),
-			Validators:         s.GetListValidators(),
+			Validators:         s.getListValidators(nil),
 		}
 
 		return result, nil
@@ -258,7 +258,7 @@ func (s *OASSchema) BuildCollectionProvider(name string, optionalOrRequired sche
 			OptionalRequired:   optionalOrRequired,
 			DeprecationMessage: s.GetDeprecationMessage(),
 			Description:        s.GetDescription(),
-			Validators:         s.GetSetValidators(),
+			Validators:         s.getSetValidators(itemSchema),
 		}
 
 		return result, nil
@@ -270,7 +270,7 @@ func (s *OASSchema) BuildCollectionProvider(name string, optionalOrRequired sche
 		OptionalRequired:   optionalOrRequired,
 		DeprecationMessage: s.GetDeprecationMessage(),
 		Description:        s.GetDescription(),
-		Validators:         s.GetListValidators(),
+		Validators:         s.getListValidators(itemSchema),
 	}
 
 	return result, nil
@@ -309,7 +309,47 @@ func (s *OASSchema) BuildCollectionElementType() (schema.ElementType, *SchemaErr
 	}, nil
 }
 
+var (
+	listElementValidatorWrappers = elementValidatorWrappers{
+		strings:  frameworkvalidators.ListValidatorValueStringsAre,
+		int64s:   frameworkvalidators.ListValidatorValueInt64sAre,
+		float64s: frameworkvalidators.ListValidatorValueFloat64sAre,
+		lists:    frameworkvalidators.ListValidatorValueListsAre,
+		sets:     frameworkvalidators.ListValidatorValueSetsAre,
+		maps:     frameworkvalidators.ListValidatorValueMapsAre,
+	}
+
+	setElementValidatorWrappers = elementValidatorWrappers{
+		strings:  frameworkvalidators.SetValidatorValueStringsAre,
+		int64s:   frameworkvalidators.SetValidatorValueInt64sAre,
+		float64s: frameworkvalidators.SetValidatorValueFloat64sAre,
+		lists:    frameworkvalidators.SetValidatorValueListsAre,
+		sets:     frameworkvalidators.SetValidatorValueSetsAre,
+		maps:     frameworkvalidators.SetValidatorValueMapsAre,
+	}
+)
+
+func (s *OASSchema) buildItemSchema() *OASSchema {
+	if s.Schema.Items == nil || !s.Schema.Items.IsA() {
+		return nil
+	}
+
+	schemaOpts := SchemaOpts{
+		Ignores: s.SchemaOpts.Ignores,
+	}
+	itemSchema, err := BuildSchema(s.Schema.Items.A, schemaOpts, s.GlobalSchemaOpts)
+	if err != nil {
+		return nil
+	}
+
+	return itemSchema
+}
+
 func (s *OASSchema) GetListValidators() []schema.ListValidator {
+	return s.getListValidators(s.buildItemSchema())
+}
+
+func (s *OASSchema) getListValidators(itemSchema *OASSchema) []schema.ListValidator {
 	var result []schema.ListValidator
 
 	minItems := s.Schema.MinItems
@@ -335,10 +375,22 @@ func (s *OASSchema) GetListValidators() []schema.ListValidator {
 		})
 	}
 
+	if itemSchema != nil {
+		if elemValidator := itemSchema.buildElementValidator(listElementValidatorWrappers); elemValidator != nil {
+			result = append(result, schema.ListValidator{
+				Custom: elemValidator,
+			})
+		}
+	}
+
 	return result
 }
 
 func (s *OASSchema) GetSetValidators() []schema.SetValidator {
+	return s.getSetValidators(s.buildItemSchema())
+}
+
+func (s *OASSchema) getSetValidators(itemSchema *OASSchema) []schema.SetValidator {
 	var result []schema.SetValidator
 
 	minItems := s.Schema.MinItems
@@ -356,6 +408,14 @@ func (s *OASSchema) GetSetValidators() []schema.SetValidator {
 		result = append(result, schema.SetValidator{
 			Custom: frameworkvalidators.SetValidatorSizeAtMost(*maxItems),
 		})
+	}
+
+	if itemSchema != nil {
+		if elemValidator := itemSchema.buildElementValidator(setElementValidatorWrappers); elemValidator != nil {
+			result = append(result, schema.SetValidator{
+				Custom: elemValidator,
+			})
+		}
 	}
 
 	return result

@@ -311,6 +311,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/child_object"
+  /array_item_validators:
+    get:
+      summary: Test element validators on array parameters vs computed response arrays
+      parameters:
+      - name: days_filter
+        in: query
+        description: Filter by day enum
+        schema:
+          type: array
+          items:
+            $ref: "#/components/schemas/day_enum"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/array_item_validators_response"
+    post:
+      summary: Test element validators on resource array and map attributes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/array_item_validators_request"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/array_item_validators_response"
 components:
   schemas:
     child_object:
@@ -521,3 +554,72 @@ components:
             description: Bool inside a map!
             type: boolean
       - type: "null"
+    day_enum:
+      type: string
+      enum:
+      - monday
+      - tuesday
+    array_item_validators_request:
+      type: object
+      properties:
+        days:
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/day_enum"
+        tags_set:
+          type: array
+          format: set
+          items:
+            type: string
+            minLength: 2
+            maxLength: 10
+            pattern: "^[a-z]+$"
+        int64_items:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 10
+            enum:
+            - 1
+            - 5
+        float64_items:
+          type: array
+          items:
+            type: number
+            format: double
+            enum:
+            - 1.5
+            - 2.5
+        untyped_number_items:
+          type: array
+          items:
+            type: number
+            enum:
+            - 1.5
+        nullable_enum_items:
+          type: array
+          items:
+            type: [string, "null"]
+            enum:
+            - a
+            - null
+        nested_list_enum_items:
+          type: array
+          items:
+            type: array
+            items:
+              $ref: "#/components/schemas/day_enum"
+        map_enum_values:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/day_enum"
+    array_item_validators_response:
+      type: object
+      properties:
+        computed_days:
+          type: array
+          items:
+            $ref: "#/components/schemas/day_enum"
