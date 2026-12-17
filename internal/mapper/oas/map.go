@@ -255,7 +255,11 @@ func (s *OASSchema) getMapValidators(valueSchema *OASSchema) []schema.MapValidat
 		})
 	}
 
-	if valueSchema != nil {
+	// OpenAPI additionalProperties only applies to keys not declared in properties or patternProperties;
+	// Value*Are validates every map entry, so skip it when named/pattern keys are declared.
+	hasDeclaredProperties := (s.Schema.Properties != nil && s.Schema.Properties.Len() > 0) ||
+		(s.Schema.PatternProperties != nil && s.Schema.PatternProperties.Len() > 0)
+	if valueSchema != nil && !hasDeclaredProperties {
 		if elemValidator := valueSchema.buildElementValidator(mapElementValidatorWrappers); elemValidator != nil {
 			result = append(result, schema.MapValidator{
 				Custom: elemValidator,

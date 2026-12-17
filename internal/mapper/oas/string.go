@@ -106,6 +106,13 @@ func (s *OASSchema) GetStringValidators() []schema.StringValidator {
 		}
 	}
 
+	// minLength, maxLength, and pattern in JSON Schema apply only to string instances.
+	// When a schema represents a stringable union (e.g. [string, integer] or oneOf string/integer),
+	// numeric or boolean values are serialized as strings and would be wrongly rejected by string-only checks.
+	if s.isStringableMultiType {
+		return result
+	}
+
 	minLength := s.Schema.MinLength
 	maxLength := s.Schema.MaxLength
 

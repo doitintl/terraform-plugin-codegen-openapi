@@ -650,6 +650,39 @@ components:
               enum:
               - auto
             - type: integer
+        int64_max_boundary_items:
+          type: array
+          items:
+            type: integer
+            format: int64
+            maximum: 9223372036854775807
+        int64_exclusive_bounds_items:
+          type: array
+          items:
+            type: integer
+            format: int64
+            exclusiveMinimum: 1
+            exclusiveMaximum: 10
+        float64_exclusive_bounds_items:
+          type: array
+          items:
+            type: number
+            format: double
+            exclusiveMinimum: 0.5
+            exclusiveMaximum: 9.5
+        mixed_type_pattern_items:
+          type: array
+          items:
+            type: [string, integer]
+            minLength: 3
+            pattern: "^[a-z]+$"
+        map_with_named_properties:
+          type: object
+          properties:
+            protocol:
+              type: string
+          additionalProperties:
+            $ref: "#/components/schemas/day_enum"
     array_item_validators_response:
       type: object
       properties:

@@ -115,7 +115,7 @@ func getSchemaFromMediaType(mediaTypes *orderedmap.Map[string, *high.MediaType],
 func BuildSchema(proxy *base.SchemaProxy, schemaOpts SchemaOpts, globalOpts GlobalSchemaOpts) (*OASSchema, *SchemaError) {
 	resp := OASSchema{}
 
-	s, err := buildSchemaProxy(proxy)
+	s, proxyStringable, err := buildSchemaProxy(proxy)
 	if err != nil {
 		return nil, err
 	}
@@ -124,13 +124,14 @@ func BuildSchema(proxy *base.SchemaProxy, schemaOpts SchemaOpts, globalOpts Glob
 	resp.GlobalSchemaOpts = globalOpts
 	resp.Schema = s
 
-	oasType, err := retrieveType(resp.Schema)
+	oasType, typeStringable, err := retrieveType(resp.Schema)
 	if err != nil {
 		return nil, err
 	}
 
 	resp.Type = oasType
 	resp.Format = resp.Schema.Format
+	resp.isStringableMultiType = proxyStringable || typeStringable
 
 	return &resp, nil
 }
@@ -143,90 +144,93 @@ func BuildSchema(proxy *base.SchemaProxy, schemaOpts SchemaOpts, globalOpts Glob
 // # Any other combinations of allOf, anyOf, or oneOf will return a SchemaError
 //
 // [schema composition]: https://json-schema.org/understanding-json-schema/reference/combining
-func buildSchemaProxy(proxy *base.SchemaProxy) (*base.Schema, *SchemaError) {
+func buildSchemaProxy(proxy *base.SchemaProxy) (*base.Schema, bool, *SchemaError) {
 	s, err := proxy.BuildSchema()
 	if err != nil {
-		return nil, SchemaErrorFromProxy(fmt.Errorf("failed to build schema proxy - %w", err), proxy)
+		return nil, false, SchemaErrorFromProxy(fmt.Errorf("failed to build schema proxy - %w", err), proxy)
 	}
 
 	// If there are no schema composition keywords, return the schema
 	if len(s.AllOf) == 0 && len(s.AnyOf) == 0 && len(s.OneOf) == 0 {
-		return s, nil
+		return s, false, nil
 	}
 
 	if len(s.AnyOf) > 0 {
 		if len(s.AnyOf) == 2 {
-			schema, err := getMultiTypeSchema(s, s.AnyOf[0], s.AnyOf[1])
+			schema, isStringable, err := getMultiTypeSchema(s, s.AnyOf[0], s.AnyOf[1])
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
 
-			return schema, nil
+			return schema, isStringable, nil
 		}
 
 		// Dynamic type currently not supported
-		return nil, SchemaErrorFromNode(fmt.Errorf("found %d anyOf subschema(s), schema composition is currently not supported", len(s.AnyOf)), s, AnyOf)
+		return nil, false, SchemaErrorFromNode(fmt.Errorf("found %d anyOf subschema(s), schema composition is currently not supported", len(s.AnyOf)), s, AnyOf)
 	}
 
 	if len(s.OneOf) > 0 {
 		if len(s.OneOf) == 2 {
-			schema, err := getMultiTypeSchema(s, s.OneOf[0], s.OneOf[1])
+			schema, isStringable, err := getMultiTypeSchema(s, s.OneOf[0], s.OneOf[1])
 			if err != nil {
-				return nil, err
+				return nil, false, err
 			}
 
-			return schema, nil
+			return schema, isStringable, nil
 		}
 
 		// Dynamic type currently not supported
-		return nil, SchemaErrorFromNode(fmt.Errorf("found %d oneOf subschema(s), schema composition is currently not supported", len(s.OneOf)), s, OneOf)
+		return nil, false, SchemaErrorFromNode(fmt.Errorf("found %d oneOf subschema(s), schema composition is currently not supported", len(s.OneOf)), s, OneOf)
 	}
 
 	// If there is just one allOf, we can use it as the schema, with any keywords
 	// set alongside the allOf overlaid on top of it.
 	if len(s.AllOf) == 1 {
-		allOfSchema, err := buildSchemaProxy(s.AllOf[0])
+		allOfSchema, isStringable, err := buildSchemaProxy(s.AllOf[0])
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 
-		return overlaySiblings(s, allOfSchema, overlayTypeInfo)
+		overlaid, err := overlaySiblings(s, allOfSchema, overlayTypeInfo)
+		return overlaid, isStringable, err
 	}
 
 	// Combining multiple allOf schemas and their properties is possible here, but currently not supported
 	// See: https://github.com/doitintl/terraform-plugin-codegen-openapi/issues/56
-	return nil, SchemaErrorFromNode(fmt.Errorf("found %d allOf subschema(s), schema composition is currently not supported", len(s.AllOf)), s, AllOf)
+	return nil, false, SchemaErrorFromNode(fmt.Errorf("found %d allOf subschema(s), schema composition is currently not supported", len(s.AllOf)), s, AllOf)
 }
 
 // getMultiTypeSchema will check the types of both schemas provided and will return the non-null schema, with any
 // keywords set alongside the oneOf/anyOf on the composing schema overlaid on top of it. If a null schema type is not
 // detected, an error will be returned as multi-types are not supported
-func getMultiTypeSchema(composer *base.Schema, proxyOne *base.SchemaProxy, proxyTwo *base.SchemaProxy) (*base.Schema, *SchemaError) {
-	firstSchema, err := buildSchemaProxy(proxyOne)
+func getMultiTypeSchema(composer *base.Schema, proxyOne *base.SchemaProxy, proxyTwo *base.SchemaProxy) (*base.Schema, bool, *SchemaError) {
+	firstSchema, _, err := buildSchemaProxy(proxyOne)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	secondSchema, err := buildSchemaProxy(proxyTwo)
+	secondSchema, _, err := buildSchemaProxy(proxyTwo)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	firstType, err := retrieveType(firstSchema)
+	firstType, _, err := retrieveType(firstSchema)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	secondType, err := retrieveType(secondSchema)
+	secondType, _, err := retrieveType(secondSchema)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	// Check for null type, if found, return the other type
 	if firstType == util.OAS_type_null {
-		return overlaySiblings(composer, secondSchema, dontOverlayTypeInfo)
+		overlaid, err := overlaySiblings(composer, secondSchema, dontOverlayTypeInfo)
+		return overlaid, false, err
 	} else if secondType == util.OAS_type_null {
-		return overlaySiblings(composer, firstSchema, dontOverlayTypeInfo)
+		overlaid, err := overlaySiblings(composer, firstSchema, dontOverlayTypeInfo)
+		return overlaid, false, err
 	}
 
 	// Check for string type, if the other type can be represented as a string, return the string type.
@@ -234,12 +238,14 @@ func getMultiTypeSchema(composer *base.Schema, proxyOne *base.SchemaProxy, proxy
 	// apply only to the string branch and would reject valid values from the numeric/boolean branch;
 	// composing-schema siblings overlaid afterward still apply to the whole union.
 	if firstType == util.OAS_type_string && isStringableType(secondType) {
-		return overlaySiblings(composer, stripStringBranchValidators(firstSchema), dontOverlayTypeInfo)
+		overlaid, err := overlaySiblings(composer, stripStringBranchValidators(firstSchema), dontOverlayTypeInfo)
+		return overlaid, true, err
 	} else if secondType == util.OAS_type_string && isStringableType(firstType) {
-		return overlaySiblings(composer, stripStringBranchValidators(secondSchema), dontOverlayTypeInfo)
+		overlaid, err := overlaySiblings(composer, stripStringBranchValidators(secondSchema), dontOverlayTypeInfo)
+		return overlaid, true, err
 	}
 
-	return nil, SchemaErrorFromNode(fmt.Errorf("[%s %s] - %w", firstType, secondType, ErrMultiTypeSchema), firstSchema, Type)
+	return nil, false, SchemaErrorFromNode(fmt.Errorf("[%s %s] - %w", firstType, secondType, ErrMultiTypeSchema), firstSchema, Type)
 }
 
 func stripStringBranchValidators(s *base.Schema) *base.Schema {
@@ -361,6 +367,12 @@ func overlaySiblings(composer *base.Schema, resolved *base.Schema, allowTypeInfo
 	if composer.Maximum != nil {
 		merged.Maximum = composer.Maximum
 	}
+	if composer.ExclusiveMinimum != nil {
+		merged.ExclusiveMinimum = composer.ExclusiveMinimum
+	}
+	if composer.ExclusiveMaximum != nil {
+		merged.ExclusiveMaximum = composer.ExclusiveMaximum
+	}
 	if composer.MinLength != nil {
 		merged.MinLength = composer.MinLength
 	}
@@ -435,12 +447,12 @@ func mergeDynamicValue(resolved *base.DynamicValue[*base.SchemaProxy, bool], com
 // for the nested schemas -- colliding properties, items, additionalProperties -- where a composing schema refines
 // the $ref target rather than replacing it wholesale.
 func composeProxies(composerProxy *base.SchemaProxy, resolvedProxy *base.SchemaProxy) (*base.SchemaProxy, *SchemaError) {
-	composerSchema, err := buildSchemaProxy(composerProxy)
+	composerSchema, _, err := buildSchemaProxy(composerProxy)
 	if err != nil {
 		return nil, err
 	}
 
-	resolvedSchema, err := buildSchemaProxy(resolvedProxy)
+	resolvedSchema, _, err := buildSchemaProxy(resolvedProxy)
 	if err != nil {
 		return nil, err
 	}
@@ -468,36 +480,37 @@ func unionRequired(resolved []string, composer []string) []string {
 	return merged
 }
 
-// retrieveType will return the JSON schema type. Support for multi-types is restricted to combinations of "null" and another type, i.e. ["null", "string"]
-func retrieveType(schema *base.Schema) (string, *SchemaError) {
+// retrieveType will return the JSON schema type. Support for multi-types is restricted to combinations of "null" and another type, i.e. ["null", "string"],
+// or "string" paired with a stringable primitive type.
+func retrieveType(schema *base.Schema) (string, bool, *SchemaError) {
 	switch len(schema.Type) {
 	case 0:
 		// Properties are only valid applying to objects, it's possible tools might omit the type
 		// https://github.com/doitintl/terraform-plugin-codegen-openapi/issues/79
 		if schema.Properties != nil && schema.Properties.Len() > 0 {
-			return util.OAS_type_object, nil
+			return util.OAS_type_object, false, nil
 		}
 
-		return "", SchemaErrorFromProxy(errors.New("no 'type' array or supported allOf, oneOf, anyOf constraint - attribute cannot be created"), schema.ParentProxy)
+		return "", false, SchemaErrorFromProxy(errors.New("no 'type' array or supported allOf, oneOf, anyOf constraint - attribute cannot be created"), schema.ParentProxy)
 	case 1:
-		return schema.Type[0], nil
+		return schema.Type[0], false, nil
 	case 2:
 		// Check for null type, if found, return the other type
 		if schema.Type[0] == util.OAS_type_null {
-			return schema.Type[1], nil
+			return schema.Type[1], false, nil
 		} else if schema.Type[1] == util.OAS_type_null {
-			return schema.Type[0], nil
+			return schema.Type[0], false, nil
 		}
 
 		// Check for string type, if the other type can be represented as a string, return the string type
 		if schema.Type[0] == util.OAS_type_string && isStringableType(schema.Type[1]) {
-			return schema.Type[0], nil
+			return schema.Type[0], true, nil
 		} else if schema.Type[1] == util.OAS_type_string && isStringableType(schema.Type[0]) {
-			return schema.Type[1], nil
+			return schema.Type[1], true, nil
 		}
 	}
 
-	return "", SchemaErrorFromNode(fmt.Errorf("%v - %w", schema.Type, ErrMultiTypeSchema), schema, Type)
+	return "", false, SchemaErrorFromNode(fmt.Errorf("%v - %w", schema.Type, ErrMultiTypeSchema), schema, Type)
 }
 
 func isStringableType(t string) bool {

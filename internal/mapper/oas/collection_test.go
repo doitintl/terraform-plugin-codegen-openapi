@@ -925,6 +925,17 @@ func TestBuildCollectionResource(t *testing.T) {
 							}),
 						},
 					}),
+					"float64_exclusive_bounds": base.CreateSchemaProxy(&base.Schema{
+						Type: []string{"array"},
+						Items: &base.DynamicValue[*base.SchemaProxy, bool]{
+							A: base.CreateSchemaProxy(&base.Schema{
+								Type:             []string{"number"},
+								Format:           "double",
+								Minimum:          new(1.0),
+								ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+							}),
+						},
+					}),
 					"int64_fractional_min": base.CreateSchemaProxy(&base.Schema{
 						Type: []string{"array"},
 						Items: &base.DynamicValue[*base.SchemaProxy, bool]{
@@ -932,6 +943,16 @@ func TestBuildCollectionResource(t *testing.T) {
 								Type:    []string{"integer"},
 								Format:  "int64",
 								Minimum: new(1.5),
+							}),
+						},
+					}),
+					"mixed_type_pattern_items": base.CreateSchemaProxy(&base.Schema{
+						Type: []string{"array"},
+						Items: &base.DynamicValue[*base.SchemaProxy, bool]{
+							A: base.CreateSchemaProxy(&base.Schema{
+								Type:      []string{"string", "integer"},
+								MinLength: new(int64(3)),
+								Pattern:   "^[a-z]+$",
 							}),
 						},
 					}),
@@ -989,6 +1010,28 @@ func TestBuildCollectionResource(t *testing.T) {
 					},
 				},
 				&attrmapper.ResourceListAttribute{
+					Name:                     "float64_exclusive_bounds",
+					ComputedOptionalRequired: schema.ComputedOptional,
+					ElementType: schema.ElementType{
+						Float64: &schema.Float64Type{},
+					},
+					Validators: []schema.ListValidator{
+						{
+							Custom: &schema.CustomValidator{
+								Imports: []code.Import{
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator",
+									},
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+									},
+								},
+								SchemaDefinition: "listvalidator.ValueFloat64sAre(\nfloat64validator.AtLeast(1),\nfloat64validator.NoneOf(\n1,\n),\n)",
+							},
+						},
+					},
+				},
+				&attrmapper.ResourceListAttribute{
 					Name:                     "int64_fractional_min",
 					ComputedOptionalRequired: schema.ComputedOptional,
 					ElementType: schema.ElementType{
@@ -1008,6 +1051,13 @@ func TestBuildCollectionResource(t *testing.T) {
 								SchemaDefinition: "listvalidator.ValueInt64sAre(\nint64validator.AtLeast(2),\n)",
 							},
 						},
+					},
+				},
+				&attrmapper.ResourceListAttribute{
+					Name:                     "mixed_type_pattern_items",
+					ComputedOptionalRequired: schema.ComputedOptional,
+					ElementType: schema.ElementType{
+						String: &schema.StringType{},
 					},
 				},
 				&attrmapper.ResourceListAttribute{

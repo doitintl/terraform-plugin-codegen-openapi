@@ -458,6 +458,30 @@
 						}
 					},
 					{
+						"name": "float64_exclusive_bounds_items",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"float64": {}
+							},
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/float64validator"
+											}
+										],
+										"schema_definition": "listvalidator.ValueFloat64sAre(\nfloat64validator.Between(0.5, 9.5),\nfloat64validator.NoneOf(\n0.5,\n9.5,\n),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
 						"name": "float64_items",
 						"list": {
 							"computed_optional_required": "computed_optional",
@@ -476,6 +500,30 @@
 											}
 										],
 										"schema_definition": "listvalidator.ValueFloat64sAre(\nfloat64validator.OneOf(\n1.5,\n2.5,\n),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
+						"name": "int64_exclusive_bounds_items",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"int64": {}
+							},
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+											}
+										],
+										"schema_definition": "listvalidator.ValueInt64sAre(\nint64validator.Between(2, 9),\n)"
 									}
 								}
 							]
@@ -530,6 +578,30 @@
 						}
 					},
 					{
+						"name": "int64_max_boundary_items",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"int64": {}
+							},
+							"validators": [
+								{
+									"custom": {
+										"imports": [
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+											},
+											{
+												"path": "github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+											}
+										],
+										"schema_definition": "listvalidator.ValueInt64sAre(\nint64validator.AtMost(9223372036854775807),\n)"
+									}
+								}
+							]
+						}
+					},
+					{
 						"name": "map_enum_values",
 						"map": {
 							"computed_optional_required": "computed_optional",
@@ -575,6 +647,24 @@
 									}
 								}
 							]
+						}
+					},
+					{
+						"name": "map_with_named_properties",
+						"map": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"string": {}
+							}
+						}
+					},
+					{
+						"name": "mixed_type_pattern_items",
+						"list": {
+							"computed_optional_required": "computed_optional",
+							"element_type": {
+								"string": {}
+							}
 						}
 					},
 					{

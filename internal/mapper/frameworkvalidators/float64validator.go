@@ -49,6 +49,32 @@ func Float64ValidatorOneOf(values []float64) *schema.CustomValidator {
 	}
 }
 
+// Float64ValidatorNoneOf returns a custom validator mapped to the float64validator
+// package NoneOf function. If the values are nil or empty, nil is returned.
+func Float64ValidatorNoneOf(values []float64) *schema.CustomValidator {
+	if len(values) == 0 {
+		return nil
+	}
+
+	var schemaDefinition strings.Builder
+
+	schemaDefinition.WriteString(Float64ValidatorPackage)
+	schemaDefinition.WriteString(".NoneOf(\n")
+
+	for _, value := range values {
+		schemaDefinition.WriteString(strconv.FormatFloat(value, 'f', -1, 64) + ",\n")
+	}
+
+	schemaDefinition.WriteString(")")
+
+	return &schema.CustomValidator{
+		Imports: []code.Import{
+			Float64ValidatorCodeImport,
+		},
+		SchemaDefinition: schemaDefinition.String(),
+	}
+}
+
 // Float64ValidatorAtLeast returns a custom validator mapped to the
 // float64validator package AtLeast function.
 func Float64ValidatorAtLeast(minimum float64) *schema.CustomValidator {

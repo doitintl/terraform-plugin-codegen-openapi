@@ -1821,7 +1821,13 @@ func TestBuildSchema_MultiTypeSiblingKeywords(t *testing.T) {
 				Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
 					"stringable_number": base.CreateSchemaProxy(&base.Schema{
 						Description: "hey there! I'm the composing schema's description.",
+						Deprecated:  new(true),
 						MinLength:   new(int64(1)),
+						Pattern:     "^[a-z]+$",
+						Enum: []*yaml.Node{
+							{Kind: yaml.ScalarNode, Value: "auto"},
+							{Kind: yaml.ScalarNode, Value: "42"},
+						},
 						OneOf: []*base.SchemaProxy{
 							base.CreateSchemaProxy(&base.Schema{
 								Type: []string{"string"},
@@ -1838,6 +1844,7 @@ func TestBuildSchema_MultiTypeSiblingKeywords(t *testing.T) {
 					Name:                     "stringable_number",
 					ComputedOptionalRequired: schema.ComputedOptional,
 					Description:              new("hey there! I'm the composing schema's description."),
+					DeprecationMessage:       new("This attribute is deprecated."),
 					Validators: []schema.StringValidator{
 						{
 							Custom: &schema.CustomValidator{
@@ -1846,7 +1853,85 @@ func TestBuildSchema_MultiTypeSiblingKeywords(t *testing.T) {
 										Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
 									},
 								},
-								SchemaDefinition: "stringvalidator.UTF8LengthAtLeast(1)",
+								SchemaDefinition: "stringvalidator.OneOf(\n\"auto\",\n\"42\",\n)",
+							},
+						},
+					},
+				},
+			},
+		},
+		"type array stringable pair - skips string-only pattern and length while keeping enum": {
+			schemaProxy: base.CreateSchemaProxy(&base.Schema{
+				Type: []string{"object"},
+				Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+					"mixed_type_enum": base.CreateSchemaProxy(&base.Schema{
+						Type:      []string{"string", "integer"},
+						MinLength: new(int64(3)),
+						MaxLength: new(int64(10)),
+						Pattern:   "^[a-z]+$",
+						Enum: []*yaml.Node{
+							{Kind: yaml.ScalarNode, Value: "auto"},
+							{Kind: yaml.ScalarNode, Value: "42"},
+						},
+					}),
+					"mixed_type_pattern_only": base.CreateSchemaProxy(&base.Schema{
+						Type:      []string{"string", "integer"},
+						MinLength: new(int64(3)),
+						Pattern:   "^[a-z]+$",
+					}),
+					"nullable_string_keeps_pattern": base.CreateSchemaProxy(&base.Schema{
+						Type:      []string{"string", "null"},
+						MinLength: new(int64(3)),
+						Pattern:   "^[a-z]+$",
+					}),
+				}),
+			}),
+			expectedAttributes: attrmapper.ResourceAttributes{
+				&attrmapper.ResourceStringAttribute{
+					Name:                     "mixed_type_enum",
+					ComputedOptionalRequired: schema.ComputedOptional,
+					Validators: []schema.StringValidator{
+						{
+							Custom: &schema.CustomValidator{
+								Imports: []code.Import{
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
+									},
+								},
+								SchemaDefinition: "stringvalidator.OneOf(\n\"auto\",\n\"42\",\n)",
+							},
+						},
+					},
+				},
+				&attrmapper.ResourceStringAttribute{
+					Name:                     "mixed_type_pattern_only",
+					ComputedOptionalRequired: schema.ComputedOptional,
+				},
+				&attrmapper.ResourceStringAttribute{
+					Name:                     "nullable_string_keeps_pattern",
+					ComputedOptionalRequired: schema.ComputedOptional,
+					Validators: []schema.StringValidator{
+						{
+							Custom: &schema.CustomValidator{
+								Imports: []code.Import{
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
+									},
+								},
+								SchemaDefinition: "stringvalidator.UTF8LengthAtLeast(3)",
+							},
+						},
+						{
+							Custom: &schema.CustomValidator{
+								Imports: []code.Import{
+									{
+										Path: "regexp",
+									},
+									{
+										Path: "github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator",
+									},
+								},
+								SchemaDefinition: "stringvalidator.RegexMatches(regexp.MustCompile(\"^[a-z]+$\"), \"\")",
 							},
 						},
 					},

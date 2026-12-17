@@ -1014,6 +1014,40 @@ func TestGetMapValidators(t *testing.T) {
 				},
 			},
 		},
+		"declared-properties-skips-additional-properties-value-validator": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:          []string{"object"},
+					MinProperties: new(int64(1)),
+					Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+						"protocol": base.CreateSchemaProxy(&base.Schema{
+							Type: []string{"string"},
+						}),
+					}),
+					AdditionalProperties: &base.DynamicValue[*base.SchemaProxy, bool]{
+						A: base.CreateSchemaProxy(&base.Schema{
+							Type: []string{"string"},
+							Enum: []*yaml.Node{
+								{Kind: yaml.ScalarNode, Value: "read"},
+								{Kind: yaml.ScalarNode, Value: "write"},
+							},
+						}),
+					},
+				},
+			},
+			expected: []schema.MapValidator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator",
+							},
+						},
+						SchemaDefinition: "mapvalidator.SizeAtLeast(1)",
+					},
+				},
+			},
+		},
 	}
 
 	for name, testCase := range testCases {

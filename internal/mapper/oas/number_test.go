@@ -1140,6 +1140,102 @@ func TestGetFloatValidators(t *testing.T) {
 				},
 			},
 		},
+		"exclusive-minimum-oas30": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:             []string{"number"},
+					Format:           "double",
+					Minimum:          new(1.0),
+					ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+				},
+			},
+			expected: []schema.Float64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.AtLeast(1)",
+					},
+				},
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.NoneOf(\n1,\n)",
+					},
+				},
+			},
+		},
+		"exclusive-maximum-oas30": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:             []string{"number"},
+					Format:           "float",
+					Maximum:          new(10.0),
+					ExclusiveMaximum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+				},
+			},
+			expected: []schema.Float64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.AtMost(10)",
+					},
+				},
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.NoneOf(\n10,\n)",
+					},
+				},
+			},
+		},
+		"exclusive-bounds-oas31": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:             []string{"number"},
+					Format:           "double",
+					ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 1, B: 0.5},
+					ExclusiveMaximum: &base.DynamicValue[bool, float64]{N: 1, B: 9.5},
+				},
+			},
+			expected: []schema.Float64Validator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.Between(0.5, 9.5)",
+					},
+				},
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator",
+							},
+						},
+						SchemaDefinition: "float64validator.NoneOf(\n0.5,\n9.5,\n)",
+					},
+				},
+			},
+		},
 	}
 
 	for name, testCase := range testCases {
