@@ -137,76 +137,88 @@ func (s *OASSchema) GetIntegerValidators() []schema.Int64Validator {
 }
 
 func (s *OASSchema) resolveInt64Bounds() (minInt int64, hasMin bool, maxInt int64, hasMax bool) {
-	lowSchema := s.Schema.GoLow()
+	var lowerBounds []exactBound
+	if s.exactLower != nil {
+		lowerBounds = []exactBound{*s.exactLower}
+	} else {
+		lowerBounds = extractExactLowerBounds(s.Schema)
+	}
+
+	var upperBounds []exactBound
+	if s.exactUpper != nil {
+		upperBounds = []exactBound{*s.exactUpper}
+	} else {
+		upperBounds = extractExactUpperBounds(s.Schema)
+	}
 
 	var lowerBound *big.Int
 	var lowerPosInf bool
-
-	if s.Schema.Minimum != nil {
-		exclusive := s.Schema.ExclusiveMinimum != nil && s.Schema.ExclusiveMinimum.IsA() && s.Schema.ExclusiveMinimum.A
-		var lowNode *yaml.Node
-		var lowVal float64
-		var hasLow bool
-		if lowSchema != nil && !lowSchema.Minimum.IsEmpty() {
-			lowNode = lowSchema.Minimum.ValueNode
-			lowVal = lowSchema.Minimum.Value
-			hasLow = true
+	for _, b := range lowerBounds {
+		if b.posInf {
+			lowerPosInf = true
+			break
 		}
-		lowerBound, lowerPosInf = applyIntegerLowerBound(lowerBound, lowerPosInf, *s.Schema.Minimum, lowNode, lowVal, hasLow, exclusive)
-	}
-
-	if s.Schema.ExclusiveMinimum != nil && s.Schema.ExclusiveMinimum.IsB() {
-		lowNode, lowVal, hasLow := lowExclusiveMinFloat(lowSchema)
-		lowerBound, lowerPosInf = applyIntegerLowerBound(lowerBound, lowerPosInf, s.Schema.ExclusiveMinimum.B, lowNode, lowVal, hasLow, true)
+		if b.negInf || b.rat == nil {
+			continue
+		}
+		cand := integerLowerFromRat(b.rat, b.exclusive)
+		if lowerBound == nil || cand.Cmp(lowerBound) > 0 {
+			lowerBound = cand
+		}
 	}
 
 	var upperBound *big.Int
 	var upperNegInf bool
-
-	if s.Schema.Maximum != nil {
-		exclusive := s.Schema.ExclusiveMaximum != nil && s.Schema.ExclusiveMaximum.IsA() && s.Schema.ExclusiveMaximum.A
-		var lowNode *yaml.Node
-		var lowVal float64
-		var hasLow bool
-		if lowSchema != nil && !lowSchema.Maximum.IsEmpty() {
-			lowNode = lowSchema.Maximum.ValueNode
-			lowVal = lowSchema.Maximum.Value
-			hasLow = true
+	for _, b := range upperBounds {
+		if b.negInf {
+			upperNegInf = true
+			break
 		}
-		upperBound, upperNegInf = applyIntegerUpperBound(upperBound, upperNegInf, *s.Schema.Maximum, lowNode, lowVal, hasLow, exclusive)
-	}
-
-	if s.Schema.ExclusiveMaximum != nil && s.Schema.ExclusiveMaximum.IsB() {
-		lowNode, lowVal, hasLow := lowExclusiveMaxFloat(lowSchema)
-		upperBound, upperNegInf = applyIntegerUpperBound(upperBound, upperNegInf, s.Schema.ExclusiveMaximum.B, lowNode, lowVal, hasLow, true)
+		if b.posInf || b.rat == nil {
+			continue
+		}
+		cand := integerUpperFromRat(b.rat, b.exclusive)
+		if upperBound == nil || cand.Cmp(upperBound) < 0 {
+			upperBound = cand
+		}
 	}
 
 	minInt64Big := big.NewInt(math.MinInt64)
 	maxInt64Big := big.NewInt(math.MaxInt64)
 
-	if lowerPosInf {
-		slog.Warn("skipping integer minimum validator: bound exceeds int64 range", "bound", "+Inf")
-	} else if lowerBound != nil {
-		if lowerBound.Cmp(maxInt64Big) > 0 {
-			slog.Warn("skipping integer minimum validator: bound exceeds int64 range", "bound", lowerBound.String())
-		} else if lowerBound.Cmp(minInt64Big) >= 0 {
-			minInt = lowerBound.Int64()
-			hasMin = true
-		}
+	// Any lower bound strictly above MaxInt64 or upper bound strictly below MinInt64 leaves no valid
+	// int64 values at all. Preserve the empty range via contradictory in-range bounds rather than
+	// dropping the constraint and accepting every integer.
+	if lowerPosInf || (lowerBound != nil && lowerBound.Cmp(maxInt64Big) > 0) ||
+		upperNegInf || (upperBound != nil && upperBound.Cmp(minInt64Big) < 0) {
+		slog.Warn("integer bounds leave no valid int64 values; emitting unsatisfiable range validators")
+		return math.MaxInt64, true, math.MinInt64, true
 	}
 
-	if upperNegInf {
-		slog.Warn("skipping integer maximum validator: bound exceeds int64 range", "bound", "-Inf")
-	} else if upperBound != nil {
-		if upperBound.Cmp(minInt64Big) < 0 {
-			slog.Warn("skipping integer maximum validator: bound exceeds int64 range", "bound", upperBound.String())
-		} else if upperBound.Cmp(maxInt64Big) <= 0 {
-			maxInt = upperBound.Int64()
-			hasMax = true
-		}
+	if lowerBound != nil && lowerBound.Cmp(minInt64Big) >= 0 {
+		minInt = lowerBound.Int64()
+		hasMin = true
+	}
+	if upperBound != nil && upperBound.Cmp(maxInt64Big) <= 0 {
+		maxInt = upperBound.Int64()
+		hasMax = true
 	}
 
 	return minInt, hasMin, maxInt, hasMax
+}
+
+func lowMinFloat(lowSchema *lowbase.Schema) (*yaml.Node, float64, bool) {
+	if lowSchema == nil || lowSchema.Minimum.IsEmpty() {
+		return nil, 0, false
+	}
+	return lowSchema.Minimum.ValueNode, lowSchema.Minimum.Value, true
+}
+
+func lowMaxFloat(lowSchema *lowbase.Schema) (*yaml.Node, float64, bool) {
+	if lowSchema == nil || lowSchema.Maximum.IsEmpty() {
+		return nil, 0, false
+	}
+	return lowSchema.Maximum.ValueNode, lowSchema.Maximum.Value, true
 }
 
 func lowExclusiveMinFloat(lowSchema *lowbase.Schema) (*yaml.Node, float64, bool) {
@@ -221,42 +233,6 @@ func lowExclusiveMaxFloat(lowSchema *lowbase.Schema) (*yaml.Node, float64, bool)
 		return nil, 0, false
 	}
 	return lowSchema.ExclusiveMaximum.ValueNode, lowSchema.ExclusiveMaximum.Value.B, true
-}
-
-func applyIntegerLowerBound(cur *big.Int, curPosInf bool, highVal float64, lowNode *yaml.Node, lowVal float64, hasLow bool, exclusive bool) (*big.Int, bool) {
-	if curPosInf {
-		return nil, true
-	}
-	r, posInf, negInf := ratFromBound(highVal, lowNode, lowVal, hasLow)
-	if posInf {
-		return nil, true
-	}
-	if negInf || r == nil {
-		return cur, false
-	}
-	cand := integerLowerFromRat(r, exclusive)
-	if cur == nil || cand.Cmp(cur) > 0 {
-		return cand, false
-	}
-	return cur, false
-}
-
-func applyIntegerUpperBound(cur *big.Int, curNegInf bool, highVal float64, lowNode *yaml.Node, lowVal float64, hasLow bool, exclusive bool) (*big.Int, bool) {
-	if curNegInf {
-		return nil, true
-	}
-	r, posInf, negInf := ratFromBound(highVal, lowNode, lowVal, hasLow)
-	if negInf {
-		return nil, true
-	}
-	if posInf || r == nil {
-		return cur, false
-	}
-	cand := integerUpperFromRat(r, exclusive)
-	if cur == nil || cand.Cmp(cur) < 0 {
-		return cand, false
-	}
-	return cur, false
 }
 
 func ratFromBound(highVal float64, lowNode *yaml.Node, lowVal float64, hasLow bool) (rat *big.Rat, posInf, negInf bool) {

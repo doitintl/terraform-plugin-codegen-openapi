@@ -375,7 +375,9 @@ func (s *OASSchema) getListValidators(itemSchema *OASSchema) []schema.ListValida
 		})
 	}
 
-	if itemSchema != nil {
+	// OpenAPI 3.1 items only applies to elements after prefixItems, whereas Value*Are checks
+	// every list element, so skip item validators when prefixItems are declared.
+	if itemSchema != nil && len(s.Schema.PrefixItems) == 0 {
 		if elemValidator := itemSchema.buildElementValidator(listElementValidatorWrappers); elemValidator != nil {
 			result = append(result, schema.ListValidator{
 				Custom: elemValidator,
@@ -410,7 +412,9 @@ func (s *OASSchema) getSetValidators(itemSchema *OASSchema) []schema.SetValidato
 		})
 	}
 
-	if itemSchema != nil {
+	// OpenAPI 3.1 items only applies to elements after prefixItems, whereas Value*Are checks
+	// every set element, so skip item validators when prefixItems are declared.
+	if itemSchema != nil && len(s.Schema.PrefixItems) == 0 {
 		if elemValidator := itemSchema.buildElementValidator(setElementValidatorWrappers); elemValidator != nil {
 			result = append(result, schema.SetValidator{
 				Custom: elemValidator,

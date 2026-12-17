@@ -2751,6 +2751,40 @@ func TestGetListValidators(t *testing.T) {
 				},
 			},
 		},
+		"prefixItems-skips-item-validator": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:     []string{"array"},
+					MinItems: new(int64(1)),
+					PrefixItems: []*base.SchemaProxy{
+						base.CreateSchemaProxy(&base.Schema{
+							Type: []string{"string"},
+						}),
+					},
+					Items: &base.DynamicValue[*base.SchemaProxy, bool]{
+						A: base.CreateSchemaProxy(&base.Schema{
+							Type: []string{"string"},
+							Enum: []*yaml.Node{
+								{Kind: yaml.ScalarNode, Value: "a"},
+								{Kind: yaml.ScalarNode, Value: "b"},
+							},
+						}),
+					},
+				},
+			},
+			expected: []schema.ListValidator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator",
+							},
+						},
+						SchemaDefinition: "listvalidator.SizeAtLeast(1)",
+					},
+				},
+			},
+		},
 	}
 
 	for name, testCase := range testCases {
@@ -2890,6 +2924,41 @@ func TestGetSetValidators(t *testing.T) {
 				},
 			},
 		},
+		"prefixItems-skips-item-validator": {
+			schema: oas.OASSchema{
+				Schema: &base.Schema{
+					Type:     []string{"array"},
+					Format:   "set",
+					MinItems: new(int64(1)),
+					PrefixItems: []*base.SchemaProxy{
+						base.CreateSchemaProxy(&base.Schema{
+							Type: []string{"string"},
+						}),
+					},
+					Items: &base.DynamicValue[*base.SchemaProxy, bool]{
+						A: base.CreateSchemaProxy(&base.Schema{
+							Type: []string{"string"},
+							Enum: []*yaml.Node{
+								{Kind: yaml.ScalarNode, Value: "a"},
+								{Kind: yaml.ScalarNode, Value: "b"},
+							},
+						}),
+					},
+				},
+			},
+			expected: []schema.SetValidator{
+				{
+					Custom: &schema.CustomValidator{
+						Imports: []code.Import{
+							{
+								Path: "github.com/hashicorp/terraform-plugin-framework-validators/setvalidator",
+							},
+						},
+						SchemaDefinition: "setvalidator.SizeAtLeast(1)",
+					},
+				},
+			},
+		},
 	}
 
 	for name, testCase := range testCases {
@@ -2904,4 +2973,126 @@ func TestGetSetValidators(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBuildSchema_AllOfPrefixItems(t *testing.T) {
+	t.Parallel()
+
+	t.Run("allOf list preserves sibling prefixItems and skips ValueStringsAre", func(t *testing.T) {
+		t.Parallel()
+
+		targetPrefix := []*base.SchemaProxy{}
+		siblingPrefix := []*base.SchemaProxy{
+			base.CreateSchemaProxy(&base.Schema{Type: []string{"string"}}),
+		}
+		target := base.CreateSchemaProxy(&base.Schema{
+			Type:        []string{"array"},
+			PrefixItems: targetPrefix,
+			Items: &base.DynamicValue[*base.SchemaProxy, bool]{
+				A: base.CreateSchemaProxy(&base.Schema{
+					Type: []string{"string"},
+					Enum: []*yaml.Node{
+						{Kind: yaml.ScalarNode, Value: "a"},
+						{Kind: yaml.ScalarNode, Value: "b"},
+					},
+				}),
+			},
+		})
+		root := base.CreateSchemaProxy(&base.Schema{
+			Type: []string{"object"},
+			Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+				"tuple_list": base.CreateSchemaProxy(&base.Schema{
+					MinItems:    new(int64(1)),
+					PrefixItems: siblingPrefix,
+					AllOf:       []*base.SchemaProxy{target},
+				}),
+			}),
+		})
+
+		built, err := oas.BuildSchema(root, oas.SchemaOpts{}, oas.GlobalSchemaOpts{})
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		attrs, err := built.BuildResourceAttributes()
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+
+		expected := attrmapper.ResourceAttributes{
+			&attrmapper.ResourceListAttribute{
+				Name:                     "tuple_list",
+				ComputedOptionalRequired: schema.ComputedOptional,
+				ElementType:              schema.ElementType{String: &schema.StringType{}},
+				Validators: []schema.ListValidator{
+					{
+						Custom: &schema.CustomValidator{
+							Imports:          []code.Import{{Path: "github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"}},
+							SchemaDefinition: "listvalidator.SizeAtLeast(1)",
+						},
+					},
+				},
+			},
+		}
+		if diff := cmp.Diff(attrs, expected); diff != "" {
+			t.Errorf("unexpected difference: %s", diff)
+		}
+	})
+
+	t.Run("allOf set with target prefixItems and sibling items skips ValueStringsAre", func(t *testing.T) {
+		t.Parallel()
+
+		target := base.CreateSchemaProxy(&base.Schema{
+			Type:   []string{"array"},
+			Format: "set",
+			PrefixItems: []*base.SchemaProxy{
+				base.CreateSchemaProxy(&base.Schema{Type: []string{"string"}}),
+			},
+		})
+		root := base.CreateSchemaProxy(&base.Schema{
+			Type: []string{"object"},
+			Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+				"tuple_set": base.CreateSchemaProxy(&base.Schema{
+					MinItems: new(int64(1)),
+					Items: &base.DynamicValue[*base.SchemaProxy, bool]{
+						A: base.CreateSchemaProxy(&base.Schema{
+							Type: []string{"string"},
+							Enum: []*yaml.Node{
+								{Kind: yaml.ScalarNode, Value: "a"},
+								{Kind: yaml.ScalarNode, Value: "b"},
+							},
+						}),
+					},
+					AllOf: []*base.SchemaProxy{target},
+				}),
+			}),
+		})
+
+		built, err := oas.BuildSchema(root, oas.SchemaOpts{}, oas.GlobalSchemaOpts{})
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+		attrs, err := built.BuildResourceAttributes()
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+
+		expected := attrmapper.ResourceAttributes{
+			&attrmapper.ResourceSetAttribute{
+				Name:                     "tuple_set",
+				ComputedOptionalRequired: schema.ComputedOptional,
+				ElementType:              schema.ElementType{String: &schema.StringType{}},
+				Validators: []schema.SetValidator{
+					{
+						Custom: &schema.CustomValidator{
+							Imports:          []code.Import{{Path: "github.com/hashicorp/terraform-plugin-framework-validators/setvalidator"}},
+							SchemaDefinition: "setvalidator.SizeAtLeast(1)",
+						},
+					},
+				},
+			},
+		}
+		if diff := cmp.Diff(attrs, expected); diff != "" {
+			t.Errorf("unexpected difference: %s", diff)
+		}
+	})
 }

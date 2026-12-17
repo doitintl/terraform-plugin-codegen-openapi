@@ -21,6 +21,8 @@ type OASSchema struct {
 	Schema *base.Schema
 
 	isStringableMultiType bool
+	exactLower            *exactBound
+	exactUpper            *exactBound
 
 	GlobalSchemaOpts GlobalSchemaOpts
 	SchemaOpts       SchemaOpts
