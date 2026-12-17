@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 
@@ -278,10 +279,12 @@ const (
 // examples, extensions and so on -- is deliberately dropped, because carrying it would have no observable effect.
 //
 // Merge rules:
-//   - description, deprecated, default, enum, pattern and the numeric/size constraints: the composing schema wins
-//     when it sets them. allOf is formally an intersection, so a composing schema that widens a bound is
-//     technically incorrect here, but in practice these siblings are only ever written to refine the referenced
-//     schema at one use site, and they feed generated Terraform validators rather than a validator of record.
+//   - description, deprecated, default, enum, pattern and length/size constraints: the composing schema wins
+//     when it sets them.
+//   - minimum, exclusiveMinimum, maximum, exclusiveMaximum: intersected across resolved and composing schemas.
+//     In OpenAPI 3.0 boolean exclusiveMinimum/exclusiveMaximum belong only to the bound declared in the same
+//     schema, whereas in OpenAPI 3.1 numeric exclusive bounds are independent endpoints; the stricter lower and
+//     upper bounds win without leaking a schema's exclusive boolean onto the other schema's endpoint.
 //   - required: unioned, never replaced. Replacing would discard the referenced schema's own required list and
 //     silently demote real attributes from required to computed_optional.
 //   - properties: merged into a fresh map, with the composing schema winning on key collisions.
@@ -361,17 +364,11 @@ func overlaySiblings(composer *base.Schema, resolved *base.Schema, allowTypeInfo
 	if composer.Pattern != "" {
 		merged.Pattern = composer.Pattern
 	}
-	if composer.Minimum != nil {
-		merged.Minimum = composer.Minimum
+	if composer.Minimum != nil || composer.ExclusiveMinimum != nil {
+		merged.Minimum, merged.ExclusiveMinimum = mergeLowerBounds(resolved, composer)
 	}
-	if composer.Maximum != nil {
-		merged.Maximum = composer.Maximum
-	}
-	if composer.ExclusiveMinimum != nil {
-		merged.ExclusiveMinimum = composer.ExclusiveMinimum
-	}
-	if composer.ExclusiveMaximum != nil {
-		merged.ExclusiveMaximum = composer.ExclusiveMaximum
+	if composer.Maximum != nil || composer.ExclusiveMaximum != nil {
+		merged.Maximum, merged.ExclusiveMaximum = mergeUpperBounds(resolved, composer)
 	}
 	if composer.MinLength != nil {
 		merged.MinLength = composer.MinLength
@@ -396,6 +393,76 @@ func overlaySiblings(composer *base.Schema, resolved *base.Schema, allowTypeInfo
 	}
 
 	return &merged, nil
+}
+
+type numericBound struct {
+	val       float64
+	exclusive bool
+	oas31     bool
+}
+
+func extractBounds(limit *float64, excl *base.DynamicValue[bool, float64]) []numericBound {
+	var bounds []numericBound
+	if limit != nil && !math.IsNaN(*limit) {
+		bounds = append(bounds, numericBound{
+			val:       *limit,
+			exclusive: excl != nil && excl.IsA() && excl.A,
+			oas31:     false,
+		})
+	}
+	if excl != nil && excl.IsB() && !math.IsNaN(excl.B) {
+		bounds = append(bounds, numericBound{
+			val:       excl.B,
+			exclusive: true,
+			oas31:     true,
+		})
+	}
+	return bounds
+}
+
+func mergeLowerBounds(resolved, composer *base.Schema) (*float64, *base.DynamicValue[bool, float64]) {
+	return mergeBounds(
+		extractBounds(resolved.Minimum, resolved.ExclusiveMinimum),
+		extractBounds(composer.Minimum, composer.ExclusiveMinimum),
+		func(cand, best float64) bool { return cand > best },
+	)
+}
+
+func mergeUpperBounds(resolved, composer *base.Schema) (*float64, *base.DynamicValue[bool, float64]) {
+	return mergeBounds(
+		extractBounds(resolved.Maximum, resolved.ExclusiveMaximum),
+		extractBounds(composer.Maximum, composer.ExclusiveMaximum),
+		func(cand, best float64) bool { return cand < best },
+	)
+}
+
+func mergeBounds(a, b []numericBound, stricterVal func(cand, best float64) bool) (*float64, *base.DynamicValue[bool, float64]) {
+	var best numericBound
+	hasBest := false
+
+	for _, bounds := range [][]numericBound{a, b} {
+		for _, cand := range bounds {
+			if !hasBest || stricterVal(cand.val, best.val) || (cand.val == best.val && cand.exclusive && !best.exclusive) {
+				best = cand
+				hasBest = true
+			}
+		}
+	}
+
+	if !hasBest {
+		return nil, nil
+	}
+	return boundToSchemaFields(best)
+}
+
+func boundToSchemaFields(b numericBound) (*float64, *base.DynamicValue[bool, float64]) {
+	if !b.exclusive {
+		return new(b.val), nil
+	}
+	if b.oas31 {
+		return nil, &base.DynamicValue[bool, float64]{N: 1, B: b.val}
+	}
+	return new(b.val), &base.DynamicValue[bool, float64]{N: 0, A: true}
 }
 
 // mergeProperties returns a new ordered map holding the resolved subschema's properties followed by the composing

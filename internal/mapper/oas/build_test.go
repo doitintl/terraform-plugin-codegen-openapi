@@ -1749,6 +1749,318 @@ func TestBuildSchema_AllOfSchemaComposition(t *testing.T) {
 	}
 }
 
+func TestBuildSchema_AllOfNumericBounds(t *testing.T) {
+	t.Parallel()
+
+	float64Import := []code.Import{{Path: "github.com/hashicorp/terraform-plugin-framework-validators/float64validator"}}
+	int64Import := []code.Import{{Path: "github.com/hashicorp/terraform-plugin-framework-validators/int64validator"}}
+
+	float64Validators := func(defs ...string) []schema.Float64Validator {
+		res := make([]schema.Float64Validator, 0, len(defs))
+		for _, def := range defs {
+			res = append(res, schema.Float64Validator{
+				Custom: &schema.CustomValidator{
+					Imports:          float64Import,
+					SchemaDefinition: def,
+				},
+			})
+		}
+		return res
+	}
+
+	int64Validators := func(defs ...string) []schema.Int64Validator {
+		res := make([]schema.Int64Validator, 0, len(defs))
+		for _, def := range defs {
+			res = append(res, schema.Int64Validator{
+				Custom: &schema.CustomValidator{
+					Imports:          int64Import,
+					SchemaDefinition: def,
+				},
+			})
+		}
+		return res
+	}
+
+	wrapBounds := func(typ, format string, target, sibling *base.Schema) *base.SchemaProxy {
+		tCopy := *target
+		tCopy.Type = []string{typ}
+		tCopy.Format = format
+
+		sCopy := *sibling
+		sCopy.AllOf = []*base.SchemaProxy{base.CreateSchemaProxy(&tCopy)}
+
+		return base.CreateSchemaProxy(&base.Schema{
+			Type: []string{"object"},
+			Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+				"value": base.CreateSchemaProxy(&sCopy),
+			}),
+		})
+	}
+
+	testCases := map[string]struct {
+		target      *base.Schema
+		sibling     *base.Schema
+		float64Defs []string
+		int64Defs   []string
+	}{
+		"OAS 3.0 target exclusive lower + sibling stricter inclusive lower": {
+			target: &base.Schema{
+				Minimum:          new(float64(1)),
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+			},
+			sibling: &base.Schema{
+				Minimum: new(float64(2)),
+			},
+			float64Defs: []string{"float64validator.AtLeast(2)"},
+			int64Defs:   []string{"int64validator.AtLeast(2)"},
+		},
+		"OAS 3.0 target exclusive upper + sibling stricter inclusive upper": {
+			target: &base.Schema{
+				Maximum:          new(float64(10)),
+				ExclusiveMaximum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+			},
+			sibling: &base.Schema{
+				Maximum: new(float64(9)),
+			},
+			float64Defs: []string{"float64validator.AtMost(9)"},
+			int64Defs:   []string{"int64validator.AtMost(9)"},
+		},
+		"OAS 3.0 target stricter inclusive lower + sibling looser exclusive lower": {
+			target: &base.Schema{
+				Minimum: new(float64(2)),
+			},
+			sibling: &base.Schema{
+				Minimum:          new(float64(1)),
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+			},
+			float64Defs: []string{"float64validator.AtLeast(2)"},
+			int64Defs:   []string{"int64validator.AtLeast(2)"},
+		},
+		"OAS 3.0 target stricter inclusive upper + sibling looser exclusive upper": {
+			target: &base.Schema{
+				Maximum: new(float64(5)),
+			},
+			sibling: &base.Schema{
+				Maximum:          new(float64(10)),
+				ExclusiveMaximum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+			},
+			float64Defs: []string{"float64validator.AtMost(5)"},
+			int64Defs:   []string{"int64validator.AtMost(5)"},
+		},
+		"OAS 3.0 equal lower with target exclusive and sibling implicit inclusive": {
+			target: &base.Schema{
+				Minimum:          new(float64(1)),
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+			},
+			sibling: &base.Schema{
+				Minimum: new(float64(1)),
+			},
+			float64Defs: []string{"float64validator.AtLeast(1)", "float64validator.NoneOf(\n1,\n)"},
+			int64Defs:   []string{"int64validator.AtLeast(2)"},
+		},
+		"OAS 3.0 equal lower with target exclusive and sibling explicit false": {
+			target: &base.Schema{
+				Minimum:          new(float64(1)),
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+			},
+			sibling: &base.Schema{
+				Minimum:          new(float64(1)),
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 0, A: false},
+			},
+			float64Defs: []string{"float64validator.AtLeast(1)", "float64validator.NoneOf(\n1,\n)"},
+			int64Defs:   []string{"int64validator.AtLeast(2)"},
+		},
+		"OAS 3.0 equal lower with target inclusive and sibling exclusive": {
+			target: &base.Schema{
+				Minimum: new(float64(1)),
+			},
+			sibling: &base.Schema{
+				Minimum:          new(float64(1)),
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+			},
+			float64Defs: []string{"float64validator.AtLeast(1)", "float64validator.NoneOf(\n1,\n)"},
+			int64Defs:   []string{"int64validator.AtLeast(2)"},
+		},
+		"OAS 3.0 unpaired boolean exclusive on sibling does not alter target minimum": {
+			target: &base.Schema{
+				Minimum: new(float64(1)),
+			},
+			sibling: &base.Schema{
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+			},
+			float64Defs: []string{"float64validator.AtLeast(1)"},
+			int64Defs:   []string{"int64validator.AtLeast(1)"},
+		},
+		"OAS 3.1 target exclusive lower + sibling stricter inclusive lower": {
+			target: &base.Schema{
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 1, B: 1},
+			},
+			sibling: &base.Schema{
+				Minimum: new(float64(2)),
+			},
+			float64Defs: []string{"float64validator.AtLeast(2)"},
+			int64Defs:   []string{"int64validator.AtLeast(2)"},
+		},
+		"OAS 3.1 target inclusive lower + sibling stricter exclusive lower": {
+			target: &base.Schema{
+				Minimum: new(float64(1)),
+			},
+			sibling: &base.Schema{
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 1, B: 2},
+			},
+			float64Defs: []string{"float64validator.AtLeast(2)", "float64validator.NoneOf(\n2,\n)"},
+			int64Defs:   []string{"int64validator.AtLeast(3)"},
+		},
+		"OAS 3.1 target stricter exclusive lower + sibling looser inclusive lower": {
+			target: &base.Schema{
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 1, B: 5},
+			},
+			sibling: &base.Schema{
+				Minimum: new(float64(2)),
+			},
+			float64Defs: []string{"float64validator.AtLeast(5)", "float64validator.NoneOf(\n5,\n)"},
+			int64Defs:   []string{"int64validator.AtLeast(6)"},
+		},
+		"OAS 3.1 equal lower with target inclusive and sibling exclusive": {
+			target: &base.Schema{
+				Minimum: new(float64(2)),
+			},
+			sibling: &base.Schema{
+				ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 1, B: 2},
+			},
+			float64Defs: []string{"float64validator.AtLeast(2)", "float64validator.NoneOf(\n2,\n)"},
+			int64Defs:   []string{"int64validator.AtLeast(3)"},
+		},
+		"OAS 3.1 target stricter exclusive upper + sibling looser exclusive upper": {
+			target: &base.Schema{
+				ExclusiveMaximum: &base.DynamicValue[bool, float64]{N: 1, B: 5},
+			},
+			sibling: &base.Schema{
+				ExclusiveMaximum: &base.DynamicValue[bool, float64]{N: 1, B: 10},
+			},
+			float64Defs: []string{"float64validator.AtMost(5)", "float64validator.NoneOf(\n5,\n)"},
+			int64Defs:   []string{"int64validator.AtMost(4)"},
+		},
+	}
+
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			t.Run("number double", func(t *testing.T) {
+				t.Parallel()
+
+				builtSchema, err := oas.BuildSchema(wrapBounds("number", "double", testCase.target, testCase.sibling), oas.SchemaOpts{}, oas.GlobalSchemaOpts{})
+				if err != nil {
+					t.Fatalf("unexpected error: %s", err)
+				}
+
+				attributes, err := builtSchema.BuildResourceAttributes()
+				if err != nil {
+					t.Fatalf("unexpected error: %s", err)
+				}
+
+				expected := attrmapper.ResourceAttributes{
+					&attrmapper.ResourceFloat64Attribute{
+						Name:                     "value",
+						ComputedOptionalRequired: schema.ComputedOptional,
+						Validators:               float64Validators(testCase.float64Defs...),
+					},
+				}
+
+				if diff := cmp.Diff(attributes, expected); diff != "" {
+					t.Errorf("unexpected difference: %s", diff)
+				}
+			})
+
+			t.Run("integer", func(t *testing.T) {
+				t.Parallel()
+
+				builtSchema, err := oas.BuildSchema(wrapBounds("integer", "", testCase.target, testCase.sibling), oas.SchemaOpts{}, oas.GlobalSchemaOpts{})
+				if err != nil {
+					t.Fatalf("unexpected error: %s", err)
+				}
+
+				attributes, err := builtSchema.BuildResourceAttributes()
+				if err != nil {
+					t.Fatalf("unexpected error: %s", err)
+				}
+
+				expected := attrmapper.ResourceAttributes{
+					&attrmapper.ResourceInt64Attribute{
+						Name:                     "value",
+						ComputedOptionalRequired: schema.ComputedOptional,
+						Validators:               int64Validators(testCase.int64Defs...),
+					},
+				}
+
+				if diff := cmp.Diff(attributes, expected); diff != "" {
+					t.Errorf("unexpected difference: %s", diff)
+				}
+			})
+		})
+	}
+
+	t.Run("shared target and sibling schemas are not mutated", func(t *testing.T) {
+		t.Parallel()
+
+		targetSchema := &base.Schema{
+			Type:             []string{"number"},
+			Format:           "double",
+			Minimum:          new(float64(1)),
+			ExclusiveMinimum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+			Maximum:          new(float64(10)),
+			ExclusiveMaximum: &base.DynamicValue[bool, float64]{N: 0, A: true},
+		}
+		siblingSchema := &base.Schema{
+			Minimum: new(float64(2)),
+			Maximum: new(float64(9)),
+			AllOf:   []*base.SchemaProxy{base.CreateSchemaProxy(targetSchema)},
+		}
+
+		rootProxy := base.CreateSchemaProxy(&base.Schema{
+			Type: []string{"object"},
+			Properties: orderedmap.ToOrderedMap(map[string]*base.SchemaProxy{
+				"constrained": base.CreateSchemaProxy(siblingSchema),
+			}),
+		})
+
+		builtSchema, err := oas.BuildSchema(rootProxy, oas.SchemaOpts{}, oas.GlobalSchemaOpts{})
+		if err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+
+		if _, err := builtSchema.BuildResourceAttributes(); err != nil {
+			t.Fatalf("unexpected error: %s", err)
+		}
+
+		if diff := cmp.Diff(targetSchema.Minimum, new(float64(1))); diff != "" {
+			t.Errorf("targetSchema.Minimum mutated: %s", diff)
+		}
+		if targetSchema.ExclusiveMinimum == nil || !targetSchema.ExclusiveMinimum.IsA() || !targetSchema.ExclusiveMinimum.A {
+			t.Errorf("targetSchema.ExclusiveMinimum mutated: %+v", targetSchema.ExclusiveMinimum)
+		}
+		if diff := cmp.Diff(targetSchema.Maximum, new(float64(10))); diff != "" {
+			t.Errorf("targetSchema.Maximum mutated: %s", diff)
+		}
+		if targetSchema.ExclusiveMaximum == nil || !targetSchema.ExclusiveMaximum.IsA() || !targetSchema.ExclusiveMaximum.A {
+			t.Errorf("targetSchema.ExclusiveMaximum mutated: %+v", targetSchema.ExclusiveMaximum)
+		}
+		if diff := cmp.Diff(siblingSchema.Minimum, new(float64(2))); diff != "" {
+			t.Errorf("siblingSchema.Minimum mutated: %s", diff)
+		}
+		if siblingSchema.ExclusiveMinimum != nil {
+			t.Errorf("siblingSchema.ExclusiveMinimum mutated: %+v", siblingSchema.ExclusiveMinimum)
+		}
+		if diff := cmp.Diff(siblingSchema.Maximum, new(float64(9))); diff != "" {
+			t.Errorf("siblingSchema.Maximum mutated: %s", diff)
+		}
+		if siblingSchema.ExclusiveMaximum != nil {
+			t.Errorf("siblingSchema.ExclusiveMaximum mutated: %+v", siblingSchema.ExclusiveMaximum)
+		}
+	})
+}
+
 // TestBuildSchema_MultiTypeSiblingKeywords covers keywords set alongside a two-element oneOf/anyOf. The branch that
 // gets selected is the one described by the composition, so annotations and constraints on the composing schema have
 // to survive the selection -- but `type` and `format` there describe the union rather than the selected branch, and
