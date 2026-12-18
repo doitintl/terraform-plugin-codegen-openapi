@@ -10,7 +10,7 @@ import (
 
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/attrmapper"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/frameworkvalidators"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
+	"github.com/doitintl/terraform-plugin-codegen-spec/schema"
 	"github.com/pb33f/go-yaml"
 	lowbase "github.com/pb33f/libopenapi/datamodel/low/base"
 )

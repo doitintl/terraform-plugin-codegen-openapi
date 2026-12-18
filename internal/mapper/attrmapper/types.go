@@ -5,7 +5,7 @@ package attrmapper
 
 import (
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/util"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
+	"github.com/doitintl/terraform-plugin-codegen-spec/schema"
 )
 
 type ResourceNestedAttributeObject struct {

@@ -200,6 +200,25 @@ func buildSchemaProxy(proxy *base.SchemaProxy) (*base.Schema, bool, *SchemaError
 		return nil, false, SchemaErrorFromProxy(fmt.Errorf("failed to build schema proxy - %w", err), proxy)
 	}
 
+	// For an OpenAPI 3.1 $ref with siblings, BuildSchema returns only the
+	// siblings. The semantic view puts the reference last in a synthetic allOf.
+	// Resolve it before applying annotations from this particular use site.
+	if proxy.IsTransformedRefWithSiblings() {
+		semantic, err := proxy.BuildTransformedRefSemanticSchema(s)
+		if err != nil {
+			return nil, false, SchemaErrorFromProxy(err, proxy)
+		}
+		if semantic == nil || len(semantic.AllOf) == 0 {
+			return nil, false, SchemaErrorFromProxy(errors.New("missing reference target"), proxy)
+		}
+		target, stringable, schemaErr := buildSchemaProxy(semantic.AllOf[len(semantic.AllOf)-1])
+		if schemaErr != nil {
+			return nil, false, schemaErr
+		}
+		merged, schemaErr := overlaySiblings(s, target, overlayTypeInfo)
+		return merged, stringable, schemaErr
+	}
+
 	// If there are no schema composition keywords, return the schema
 	if len(s.AllOf) == 0 && len(s.AnyOf) == 0 && len(s.OneOf) == 0 {
 		return s, lookupSchemaMeta(s).isStringableMultiType, nil
@@ -289,21 +308,23 @@ func getMultiTypeSchema(composer *base.Schema, proxyOne *base.SchemaProxy, proxy
 	// apply only to the string branch and would reject valid values from the numeric/boolean branch;
 	// composing-schema siblings overlaid afterward still apply to the whole union.
 	if firstType == util.OAS_type_string && isStringableType(secondType) {
-		overlaid, err := overlaySiblings(composer, stripStringBranchValidators(firstSchema), dontOverlayTypeInfo)
+		overlaid, err := overlaySiblings(composer, stringableUnion(firstSchema, secondSchema), dontOverlayTypeInfo)
 		return overlaid, true, err
 	} else if secondType == util.OAS_type_string && isStringableType(firstType) {
-		overlaid, err := overlaySiblings(composer, stripStringBranchValidators(secondSchema), dontOverlayTypeInfo)
+		overlaid, err := overlaySiblings(composer, stringableUnion(secondSchema, firstSchema), dontOverlayTypeInfo)
 		return overlaid, true, err
 	}
 
 	return nil, false, SchemaErrorFromNode(fmt.Errorf("[%s %s] - %w", firstType, secondType, ErrMultiTypeSchema), firstSchema, Type)
 }
 
-func stripStringBranchValidators(s *base.Schema) *base.Schema {
-	if s == nil {
-		return nil
-	}
+// Either branch may supply a secret. Protect the entire Terraform value even
+// when the annotation belongs to the branch converted to a string.
+func stringableUnion(s, other *base.Schema) *base.Schema {
 	stripped := *s
+	if other.WriteOnly != nil && *other.WriteOnly {
+		stripped.WriteOnly = other.WriteOnly
+	}
 	stripped.Enum = nil
 	stripped.Pattern = ""
 	stripped.MinLength = nil
@@ -355,6 +376,11 @@ func overlaySiblings(composer *base.Schema, resolved *base.Schema, allowTypeInfo
 	}
 
 	merged := *resolved
+
+	// A false annotation must never negate protection on the referenced schema.
+	if composer.WriteOnly != nil && *composer.WriteOnly {
+		merged.WriteOnly = composer.WriteOnly
+	}
 
 	// Annotations.
 	if composer.Description != "" {

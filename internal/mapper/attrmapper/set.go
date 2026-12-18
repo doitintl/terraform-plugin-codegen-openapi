@@ -6,9 +6,9 @@ package attrmapper
 import (
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/explorer"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/util"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/datasource"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/provider"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/resource"
+	"github.com/doitintl/terraform-plugin-codegen-spec/datasource"
+	"github.com/doitintl/terraform-plugin-codegen-spec/provider"
+	"github.com/doitintl/terraform-plugin-codegen-spec/resource"
 )
 
 type ResourceSetAttribute struct {

@@ -18,10 +18,10 @@ For more in-depth details about the design and internals of the OpenAPI Provider
 
 ### Installation
 
-You install a copy of the binary manually from the [releases](https://github.com/hashicorp/terraform-plugin-codegen-openapi/releases) tab, or install via the Go toolchain:
+To install this fork from your checkout, run the following command.
 
 ```shell-session
-go install github.com/hashicorp/terraform-plugin-codegen-openapi/cmd/tfplugingen-openapi@latest
+go install ./cmd/tfplugingen-openapi
 ```
 
 ### Generate
@@ -34,6 +34,42 @@ tfplugingen-openapi generate \
   --output <output/for/provider_code_spec.json> \
   <path/to/openapi_spec.json>
 ```
+
+### Write-only resource arguments
+
+The generator automatically maps `writeOnly: true` in create and update request
+properties to `write_only: true` in the [DoiT codegen spec](https://github.com/doitintl/terraform-plugin-codegen-spec/tree/cf755470b0ed/spec/v0.2).
+It emits IR version `0.2` for these documents and keeps `0.1` for all others.
+Both generators should pin the same spec commit from [go.mod](go.mod).
+The framework generator must implement [write-only rendering](https://github.com/doitintl/terraform-plugin-codegen-framework/issues/22)
+before a provider can use the new IR.
+
+A property required on create stays required. Other write-only arguments,
+including update-only inputs, are optional. Defaults are ignored. The
+`format: password` annotation independently controls sensitivity.
+
+Each outermost write-only argument gets one ordinary integer sibling named
+`<argument>_version` with the same requiredness and a minimum of 1. For
+example, the [connection fixture](internal/cmd/testdata/writeonly) produces
+the following pair of arguments.
+
+```hcl
+credentials = {
+  api_key = { key = var.api_key }
+}
+credentials_version = 1
+```
+
+Terraform stores the version in state. To rotate the credentials, supply the
+new value and increment the version. Changing only the secret produces no
+diff. Provider CRUD must read the secret from `req.Config`, send the value on
+create and when the version changes, and keep the version out of API requests.
+See [HashiCorp’s write-only argument guidance](https://developer.hashicorp.com/terraform/plugin/framework/resources/write-only-arguments#best-practices).
+
+All children of a write-only nested attribute must be explicitly write-only.
+Sets and computed parents cannot contain write-only attributes. Mark the
+collection itself when its element values are write-only. Invalid placements
+and version name collisions stop generation before the output file is opened.
 
 ### Examples
 

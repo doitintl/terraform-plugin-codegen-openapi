@@ -9,12 +9,16 @@ import (
 
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/attrmapper"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/util"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
+	"github.com/doitintl/terraform-plugin-codegen-spec/schema"
+	"github.com/pb33f/libopenapi/datamodel/high/base"
 	"github.com/pb33f/libopenapi/orderedmap"
 )
 
 func (s *OASSchema) BuildResourceAttributes() (attrmapper.ResourceAttributes, *SchemaError) {
 	objectAttributes := attrmapper.ResourceAttributes{}
+	// Keep inspecting request properties after an error. Otherwise an unsupported
+	// field earlier in sort order can hide a later write-only PATCH annotation.
+	var firstErr *SchemaError
 
 	sortedProperties := orderedmap.SortAlpha(s.Schema.Properties)
 	for pair := range orderedmap.Iterate(context.TODO(), sortedProperties) {
@@ -24,25 +28,51 @@ func (s *OASSchema) BuildResourceAttributes() (attrmapper.ResourceAttributes, *S
 			continue
 		}
 
-		pProxy := pair.Value()
-		schemaOpts := SchemaOpts{
-			Ignores: s.GetIgnoresForNested(name),
-		}
-
-		pSchema, err := BuildSchema(pProxy, schemaOpts, s.GlobalSchemaOpts)
+		attribute, err := s.buildResourceProperty(name, pair.Value())
 		if err != nil {
-			return nil, s.NestSchemaError(err, name)
+			if s.GlobalSchemaOpts.RequestProperties == nil {
+				return nil, err
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
 		}
-
-		attribute, err := pSchema.BuildResourceAttribute(name, s.GetComputability(name))
-		if err != nil {
-			return nil, err
-		}
-
 		objectAttributes = append(objectAttributes, attribute)
 	}
 
+	if firstErr != nil {
+		return nil, firstErr
+	}
 	return objectAttributes, nil
+}
+
+func (s *OASSchema) buildResourceProperty(name string, proxy *base.SchemaProxy) (attrmapper.ResourceAttribute, *SchemaError) {
+	opts := s.GlobalSchemaOpts
+	if opts.RequestProperties != nil {
+		opts.RequestProperties = opts.RequestProperties.property(name)
+	}
+	prop := opts.RequestProperties
+	child, err := BuildSchema(proxy, SchemaOpts{Ignores: s.GetIgnoresForNested(name)}, opts)
+	if err != nil {
+		if prop != nil {
+			prop.observe(proxy.Schema())
+		}
+		return nil, s.NestSchemaError(err, name)
+	}
+
+	if prop != nil {
+		prop.observe(child.Schema)
+	}
+	mode := s.GetComputability(name)
+	attribute, err := child.BuildResourceAttribute(name, mode)
+	if err != nil {
+		return nil, err
+	}
+	if prop != nil {
+		prop.record(attribute, mode)
+	}
+	return attribute, nil
 }
 
 func (s *OASSchema) BuildResourceAttribute(name string, computability schema.ComputedOptionalRequired) (attrmapper.ResourceAttribute, *SchemaError) {

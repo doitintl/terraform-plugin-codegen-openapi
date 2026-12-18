@@ -6,9 +6,9 @@ package oas_test
 import (
 	"testing"
 
+	"github.com/doitintl/terraform-plugin-codegen-spec/code"
+	"github.com/doitintl/terraform-plugin-codegen-spec/schema"
 	"github.com/google/go-cmp/cmp"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/code"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
 	"github.com/pb33f/go-yaml"
 	"github.com/pb33f/libopenapi/datamodel/high/base"
 	"github.com/pb33f/libopenapi/orderedmap"

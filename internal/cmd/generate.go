@@ -15,7 +15,7 @@ import (
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/config"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/explorer"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/spec"
+	"github.com/doitintl/terraform-plugin-codegen-spec/spec"
 
 	"github.com/hashicorp/cli"
 	"github.com/pb33f/libopenapi"
@@ -151,9 +151,13 @@ func (cmd *GenerateCommand) runInternal(logger *slog.Logger) error {
 		return fmt.Errorf("error marshalling provider code spec to JSON: %w", err)
 	}
 
-	// 7. Log a warning if the provider code spec is not valid based on the JSON schema
-	err = spec.Validate(context.TODO(), bytes)
-	if err != nil {
+	// Validate write-only documents before opening the output. Keep the legacy
+	// warning behavior for generators that produce version 0.1.
+	if providerCodeSpec.Version == spec.Version0_2 {
+		if _, err := spec.Parse(context.Background(), bytes); err != nil {
+			return fmt.Errorf("invalid write-only provider code spec: %w", err)
+		}
+	} else if err := spec.Validate(context.Background(), bytes); err != nil {
 		logger.Warn(
 			"generated provider code spec failed validation",
 			"validation_msg", err)
@@ -213,8 +217,12 @@ func generateProviderCodeSpec(logger *slog.Logger, dora explorer.Explorer, cfg c
 		return nil, fmt.Errorf("error generating provider code spec for provider: %w", err)
 	}
 
+	version := spec.Version0_1
+	if mapper.HasWriteOnly(resourcesIR) {
+		version = spec.Version0_2
+	}
 	return &spec.Specification{
-		Version:     spec.Version0_1,
+		Version:     version,
 		Provider:    providerIR,
 		Resources:   resourcesIR,
 		DataSources: dataSourcesIR,

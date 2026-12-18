@@ -4,6 +4,7 @@
 package mapper
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,8 +15,8 @@ import (
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/attrmapper"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/oas"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/util"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/resource"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
+	"github.com/doitintl/terraform-plugin-codegen-spec/resource"
+	"github.com/doitintl/terraform-plugin-codegen-spec/schema"
 	high "github.com/pb33f/libopenapi/datamodel/high/v3"
 )
 
@@ -49,6 +50,9 @@ func (m resourceMapper) MapToIR(logger *slog.Logger) ([]resource.Resource, error
 
 		schema, err := generateResourceSchema(rLogger, explorerResource)
 		if err != nil {
+			if errors.Is(err, errWriteOnly) {
+				return nil, fmt.Errorf("resource %q: %w", name, err)
+			}
 			log.WarnLogOnError(rLogger, err, "skipping resource schema mapping")
 			continue
 		}
@@ -75,12 +79,16 @@ func generateResourceSchema(logger *slog.Logger, explorerResource explorer.Resou
 	schemaOpts := oas.SchemaOpts{
 		Ignores: explorerResource.SchemaOptions.Ignores,
 	}
-	createRequestSchema, err := oas.BuildSchemaFromRequest(explorerResource.CreateOp, schemaOpts, oas.GlobalSchemaOpts{})
+	request := &oas.RequestProperties{}
+	createRequestSchema, err := oas.BuildSchemaFromRequest(explorerResource.CreateOp, schemaOpts, oas.GlobalSchemaOpts{RequestProperties: request})
 	if err != nil {
 		return nil, err
 	}
 	createRequestAttributes, schemaErr := createRequestSchema.BuildResourceAttributes()
 	if schemaErr != nil {
+		if request.HasWriteOnly() {
+			return nil, fmt.Errorf("%w: %s: %w", errWriteOnly, schemaErr.Path(), schemaErr)
+		}
 		return nil, schemaErr
 	}
 
@@ -99,6 +107,7 @@ func generateResourceSchema(logger *slog.Logger, explorerResource explorer.Resou
 	globalSchemaOpts := oas.GlobalSchemaOpts{
 		OverrideComputability: schema.ComputedOptional,
 		IgnoreDefaults:        true,
+		RequestProperties:     request,
 	}
 	updateRequestSchema, err := oas.BuildSchemaFromRequest(explorerResource.UpdateOp, schemaOpts, globalSchemaOpts)
 	if err != nil {
@@ -111,8 +120,16 @@ func generateResourceSchema(logger *slog.Logger, explorerResource explorer.Resou
 	} else {
 		updateRequestAttributes, schemaErr = updateRequestSchema.BuildResourceAttributes()
 		if schemaErr != nil {
+			if request.HasWriteOnly() {
+				return nil, fmt.Errorf("%w: %s: %w", errWriteOnly, schemaErr.Path(), schemaErr)
+			}
 			log.WarnLogOnError(logger, schemaErr, "skipping mapping of update operation request body")
 		}
+	}
+
+	writeOnly, err := request.ApplyWriteOnly()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errWriteOnly, err)
 	}
 
 	// *********************
@@ -254,6 +271,15 @@ func generateResourceSchema(logger *slog.Logger, explorerResource explorer.Resou
 	resourceAttributes, _ = resourceAttributes.ApplyOverrides(explorerResource.SchemaOptions.AttributeOptions.Overrides)
 
 	resourceSchema.Attributes = resourceAttributes.ToSpec()
+	if writeOnly {
+		resourceSchema.Attributes, err = addVersions(resourceSchema.Attributes, "")
+		if err != nil {
+			return nil, err
+		}
+		if err := resourceSchema.Attributes.Validate(context.Background(), resource.AttributeValidateRequest{Path: "schema"}); err != nil {
+			return nil, fmt.Errorf("%w: %w", errWriteOnly, err)
+		}
+	}
 
 	// Set the resource-level description from OpenAPI tags if available
 	if explorerResource.Description != "" {

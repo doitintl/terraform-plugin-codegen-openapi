@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hashicorp/terraform-plugin-codegen-spec/code"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
+	"github.com/doitintl/terraform-plugin-codegen-spec/code"
+	"github.com/doitintl/terraform-plugin-codegen-spec/schema"
 )
 
 func wrapElementValidators(pkg string, pkgImport code.Import, fn string, elementValidators []*schema.CustomValidator) *schema.CustomValidator {

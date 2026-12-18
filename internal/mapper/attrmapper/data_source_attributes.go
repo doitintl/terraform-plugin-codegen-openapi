@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/explorer"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/datasource"
+	"github.com/doitintl/terraform-plugin-codegen-spec/datasource"
 )
 
 type DataSourceAttribute interface {

@@ -1,0 +1,13 @@
+provider:
+  name: example
+resources:
+  integration_v2_connection:
+    create:
+      path: /connections
+      method: POST
+    update:
+      path: /connections/{id}
+      method: PATCH
+    read:
+      path: /connections/{id}
+      method: GET
