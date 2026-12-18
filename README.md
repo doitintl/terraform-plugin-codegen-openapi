@@ -38,11 +38,10 @@ tfplugingen-openapi generate \
 ### Write-only resource arguments
 
 The generator automatically maps `writeOnly: true` in create and update request
-properties to `write_only: true` in the [DoiT codegen spec](https://github.com/doitintl/terraform-plugin-codegen-spec/tree/cf755470b0ed/spec/v0.2).
+properties to `write_only: true` in the [DoiT codegen spec](https://github.com/doitintl/terraform-plugin-codegen-spec/tree/fefd1b8f3f2550ba6cf05d1d3be6d75553486c11/spec/v0.2).
 It emits IR version `0.2` for these documents and keeps `0.1` for all others.
 Both generators should pin the same spec commit from [go.mod](go.mod).
-The framework generator must implement [write-only rendering](https://github.com/doitintl/terraform-plugin-codegen-framework/issues/22)
-before a provider can use the new IR.
+Use a framework generator that supports [write-only resource attributes](https://github.com/doitintl/terraform-plugin-codegen-framework/issues/22).
 
 A property required on create stays required. Other write-only arguments,
 including update-only inputs, are optional. Defaults are ignored. The
