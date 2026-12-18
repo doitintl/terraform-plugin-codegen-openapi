@@ -62,13 +62,12 @@ func (p *RequestProperties) record(a attrmapper.ResourceAttribute, mode schema.C
 	}
 }
 
-// HasWriteOnly detects a partially mapped request that cannot safely be skipped.
-func (p *RequestProperties) HasWriteOnly() bool {
+func (p *RequestProperties) hasWriteOnly() bool {
 	if p.writeOnly || p.elementWriteOnly {
 		return true
 	}
 	for _, child := range p.children {
-		if child.HasWriteOnly() {
+		if child.hasWriteOnly() {
 			return true
 		}
 	}
@@ -78,7 +77,7 @@ func (p *RequestProperties) HasWriteOnly() bool {
 // ApplyWriteOnly combines annotations before merging the request and response attributes.
 // It reports whether the resource needs the write-only IR extension.
 func (p *RequestProperties) ApplyWriteOnly() (bool, error) {
-	if !p.HasWriteOnly() {
+	if !p.hasWriteOnly() {
 		return false, nil
 	}
 	return p.apply("")

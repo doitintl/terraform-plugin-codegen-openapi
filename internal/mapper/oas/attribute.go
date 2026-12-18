@@ -16,9 +16,6 @@ import (
 
 func (s *OASSchema) BuildResourceAttributes() (attrmapper.ResourceAttributes, *SchemaError) {
 	objectAttributes := attrmapper.ResourceAttributes{}
-	// Keep inspecting request properties after an error. Otherwise an unsupported
-	// field earlier in sort order can hide a later write-only PATCH annotation.
-	var firstErr *SchemaError
 
 	sortedProperties := orderedmap.SortAlpha(s.Schema.Properties)
 	for pair := range orderedmap.Iterate(context.TODO(), sortedProperties) {
@@ -30,20 +27,11 @@ func (s *OASSchema) BuildResourceAttributes() (attrmapper.ResourceAttributes, *S
 
 		attribute, err := s.buildResourceProperty(name, pair.Value())
 		if err != nil {
-			if s.GlobalSchemaOpts.RequestProperties == nil {
-				return nil, err
-			}
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
+			return nil, err
 		}
 		objectAttributes = append(objectAttributes, attribute)
 	}
 
-	if firstErr != nil {
-		return nil, firstErr
-	}
 	return objectAttributes, nil
 }
 
@@ -55,9 +43,6 @@ func (s *OASSchema) buildResourceProperty(name string, proxy *base.SchemaProxy) 
 	prop := opts.RequestProperties
 	child, err := BuildSchema(proxy, SchemaOpts{Ignores: s.GetIgnoresForNested(name)}, opts)
 	if err != nil {
-		if prop != nil {
-			prop.observe(proxy.Schema())
-		}
 		return nil, s.NestSchemaError(err, name)
 	}
 

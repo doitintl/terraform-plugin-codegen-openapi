@@ -28,11 +28,14 @@ var ErrSchemaNotFound = errors.New("no compatible schema found")
 // BuildSchemaFromRequest will extract and build the schema from the request body of an operation
 //   - Media type will default to "application/json", then continue to the next available media type with a schema
 func BuildSchemaFromRequest(op *high.Operation, schemaOpts SchemaOpts, globalOpts GlobalSchemaOpts) (*OASSchema, error) {
-	if op == nil || op.RequestBody == nil || op.RequestBody.Content == nil || op.RequestBody.Content.Len() == 0 {
-		return nil, ErrSchemaNotFound
-	}
+	return getSchemaFromMediaType(requestContent(op), schemaOpts, globalOpts)
+}
 
-	return getSchemaFromMediaType(op.RequestBody.Content, schemaOpts, globalOpts)
+func requestContent(op *high.Operation) *orderedmap.Map[string, *high.MediaType] {
+	if op == nil || op.RequestBody == nil {
+		return nil
+	}
+	return op.RequestBody.Content
 }
 
 // BuildSchemaFromCreateResponse will extract and build the schema from the response body of a create operation
@@ -87,32 +90,31 @@ func BuildSchemaFromResponse(op *high.Operation, schemaOpts SchemaOpts, globalOp
 }
 
 func getSchemaFromMediaType(mediaTypes *orderedmap.Map[string, *high.MediaType], schemaOpts SchemaOpts, globalOpts GlobalSchemaOpts) (*OASSchema, error) {
-	if mediaTypes == nil {
+	proxy := mediaSchema(mediaTypes)
+	if proxy == nil {
 		return nil, ErrSchemaNotFound
 	}
-
-	jsonMediaType, ok := mediaTypes.Get(util.OAS_mediatype_json)
-	if ok && jsonMediaType.Schema != nil {
-		s, err := BuildSchema(jsonMediaType.Schema, schemaOpts, globalOpts)
-		if err != nil {
-			return nil, err
-		}
-		return s, nil
+	s, err := BuildSchema(proxy, schemaOpts, globalOpts)
+	if err != nil {
+		return nil, err
 	}
+	return s, nil
+}
 
-	sortedMediaTypes := orderedmap.SortAlpha(mediaTypes)
-	for pair := range orderedmap.Iterate(context.TODO(), sortedMediaTypes) {
-		mediaType := pair.Value()
-		if mediaType.Schema != nil {
-			s, err := BuildSchema(mediaType.Schema, schemaOpts, globalOpts)
-			if err != nil {
-				return nil, err
-			}
-			return s, nil
+// Use the same media type for mapping and raw annotation discovery.
+func mediaSchema(mediaTypes *orderedmap.Map[string, *high.MediaType]) *base.SchemaProxy {
+	if mediaTypes == nil {
+		return nil
+	}
+	if m, ok := mediaTypes.Get(util.OAS_mediatype_json); ok && m != nil && m.Schema != nil {
+		return m.Schema
+	}
+	for _, m := range orderedmap.SortAlpha(mediaTypes).FromOldest() {
+		if m != nil && m.Schema != nil {
+			return m.Schema
 		}
 	}
-
-	return nil, ErrSchemaNotFound
+	return nil
 }
 
 type exactBound struct {
@@ -215,8 +217,21 @@ func buildSchemaProxy(proxy *base.SchemaProxy) (*base.Schema, bool, *SchemaError
 		if schemaErr != nil {
 			return nil, false, schemaErr
 		}
-		merged, schemaErr := overlaySiblings(s, target, overlayTypeInfo)
-		return merged, stringable, schemaErr
+		siblings, siblingStringable, schemaErr := resolveComposition(s)
+		if schemaErr != nil {
+			return nil, false, schemaErr
+		}
+		merged, schemaErr := overlaySiblings(siblings, target, overlayTypeInfo)
+		return merged, stringable || siblingStringable, schemaErr
+	}
+
+	return resolveComposition(s)
+}
+
+func resolveComposition(s *base.Schema) (*base.Schema, bool, *SchemaError) {
+	// Picking just one of several compositions could discard a write-only branch.
+	if (len(s.AllOf) > 0 && (len(s.AnyOf) > 0 || len(s.OneOf) > 0)) || (len(s.AnyOf) > 0 && len(s.OneOf) > 0) {
+		return nil, false, SchemaErrorFromNode(errors.New("multiple composition keywords on the same schema are not supported"), s, None)
 	}
 
 	// If there are no schema composition keywords, return the schema

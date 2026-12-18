@@ -127,3 +127,100 @@ func TestGenerateWriteOnlyFailureLeavesOutputUntouched(t *testing.T) {
 		})
 	}
 }
+
+// Use real 3.1 references so libopenapi's handling of $ref siblings is exercised.
+func TestWriteOnlyRequestCompositions(t *testing.T) {
+	t.Parallel()
+	const document = `openapi: 3.1.0
+info: {title: Test, version: "1"}
+paths:
+  /connections:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: CREATE
+      responses:
+        "201": {description: Created}
+  /connections/{id}:
+    get:
+      responses:
+        "200": {description: Found}
+    patch:
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema: PATCH
+      responses:
+        "200": {description: Updated}
+components:
+  schemas:
+    Text: {type: string}
+    Secret: {type: string, writeOnly: true}
+    Patch: {type: object, properties: {token: {$ref: "#/components/schemas/Secret"}}}
+`
+	token := func(property string) string {
+		return `{type: object, properties: {token: ` + property + `}}`
+	}
+	ref := func(siblings string) string {
+		return token(`{$ref: "#/components/schemas/Text", ` + siblings + `}`)
+	}
+	plain := token(`{type: string}`)
+	const patch = `{$ref: "#/components/schemas/Patch"}`
+	const badRoot = `{allOf: [{type: object}, {type: object}]}`
+	const badPatch = `{allOf: [{type: object}, ` + patch + `]}`
+	const withBadField = `{type: object, properties: {bad: {allOf: [{type: string}, {type: string}]}, token: {type: string}}}`
+	for name, tc := range map[string]struct {
+		create, update string
+		wantVersion    string // Empty means generation must fail without replacing the output.
+	}{
+		"unsupported PATCH property":                 {plain, token(`{oneOf: [{type: object}, {$ref: "#/components/schemas/Secret"}]}`), ""},
+		"unsupported PATCH root":                     {plain, badPatch, ""},
+		"unsupported create field with PATCH secret": {withBadField, patch, ""},
+		"unsupported create root with PATCH secret":  {badRoot, patch, ""},
+		"unsupported create root with create secret": {badPatch, plain, ""},
+		"ref sibling allOf":                          {plain, ref(`allOf: [{type: string, writeOnly: true}]`), "0.2"},
+		"ref sibling oneOf":                          {plain, ref(`oneOf: [{type: string, writeOnly: true}, {type: "null"}]`), "0.2"},
+		"ref sibling anyOf":                          {plain, ref(`anyOf: [{type: "null"}, {type: string, writeOnly: true}]`), "0.2"},
+		"unsupported ref sibling":                    {plain, ref(`allOf: [{type: string}, {type: string, writeOnly: true}]`), ""},
+		"mixed ref compositions":                     {plain, ref(`allOf: [{type: string, writeOnly: true}], anyOf: [{type: string}, {type: "null"}]`), ""},
+		"unsupported siblings of secret reference":   {plain, token(`{$ref: "#/components/schemas/Secret", allOf: [{type: string}, {type: string}]}`), ""},
+		"ordinary unsupported PATCH":                 {plain, badRoot, "0.1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			input, output := path.Join(dir, "input.yml"), path.Join(dir, "result.json")
+			content := strings.NewReplacer("CREATE", tc.create, "PATCH", tc.update).Replace(document)
+			if err := os.WriteFile(input, []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(output, []byte("existing output"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			command := cmd.GenerateCommand{UI: cli.NewMockUi()}
+			code := command.Run([]string{"--config", "testdata/writeonly/generator_config.yml", "--output", output, input})
+			data, err := os.ReadFile(output)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantVersion == "" {
+				if code == 0 || string(data) != "existing output" {
+					t.Errorf("expected failure and unchanged output, got exit %d and %s", code, data)
+				}
+				return
+			}
+			got, err := spec.Parse(t.Context(), data)
+			if code != 0 || err != nil || got.Version != tc.wantVersion || len(got.Resources) != 1 {
+				t.Fatalf("expected valid IR %s, got exit %d, %v, %s", tc.wantVersion, code, err, data)
+			}
+			attrs := got.Resources[0].Schema.Attributes
+			if len(attrs) == 0 || attrs[0].Name != "token" || attrs[0].IsWriteOnly() != (tc.wantVersion == "0.2") {
+				t.Fatalf("unexpected token mapping: %s", data)
+			}
+			if tc.wantVersion == "0.2" && (len(attrs) != 2 || attrs[1].Name != "token_version") {
+				t.Errorf("missing version companion: %s", data)
+			}
+		})
+	}
+}

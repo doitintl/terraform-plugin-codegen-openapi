@@ -66,6 +66,21 @@ func (m resourceMapper) MapToIR(logger *slog.Logger) ([]resource.Resource, error
 	return resourceSchemas, nil
 }
 
+// A failed create can hide a PATCH-only annotation and a failed PATCH can
+// leave an ordinary create attribute in state. Inspect both original requests
+// before allowing either failure to be skipped.
+func requestMappingError(r explorer.Resource, cause error) error {
+	for _, op := range []*high.Operation{r.CreateOp, r.UpdateOp} {
+		if path := oas.RequestWriteOnlyPath(op, r.SchemaOptions.Ignores); path != "" {
+			if e, ok := errors.AsType[*oas.SchemaError](cause); ok && e.Path() != "" && e.Path() != path {
+				cause = fmt.Errorf("%s: %w", e.Path(), cause)
+			}
+			return fmt.Errorf("%w: %s: %w", errWriteOnly, path, cause)
+		}
+	}
+	return cause
+}
+
 func generateResourceSchema(logger *slog.Logger, explorerResource explorer.Resource) (*resource.Schema, error) {
 	resourceSchema := &resource.Schema{
 		Attributes: []resource.Attribute{},
@@ -82,14 +97,11 @@ func generateResourceSchema(logger *slog.Logger, explorerResource explorer.Resou
 	request := &oas.RequestProperties{}
 	createRequestSchema, err := oas.BuildSchemaFromRequest(explorerResource.CreateOp, schemaOpts, oas.GlobalSchemaOpts{RequestProperties: request})
 	if err != nil {
-		return nil, err
+		return nil, requestMappingError(explorerResource, err)
 	}
 	createRequestAttributes, schemaErr := createRequestSchema.BuildResourceAttributes()
 	if schemaErr != nil {
-		if request.HasWriteOnly() {
-			return nil, fmt.Errorf("%w: %s: %w", errWriteOnly, schemaErr.Path(), schemaErr)
-		}
-		return nil, schemaErr
+		return nil, requestMappingError(explorerResource, schemaErr)
 	}
 
 	// *********************
@@ -110,21 +122,19 @@ func generateResourceSchema(logger *slog.Logger, explorerResource explorer.Resou
 		RequestProperties:     request,
 	}
 	updateRequestSchema, err := oas.BuildSchemaFromRequest(explorerResource.UpdateOp, schemaOpts, globalSchemaOpts)
-	if err != nil {
-		if errors.Is(err, oas.ErrSchemaNotFound) {
-			// Demote log to INFO if there was no schema found
-			logger.Info("skipping mapping of update operation request body", "err", err)
-		} else {
-			logger.Warn("skipping mapping of update operation request body", "err", err)
-		}
-	} else {
+	if err == nil {
 		updateRequestAttributes, schemaErr = updateRequestSchema.BuildResourceAttributes()
 		if schemaErr != nil {
-			if request.HasWriteOnly() {
-				return nil, fmt.Errorf("%w: %s: %w", errWriteOnly, schemaErr.Path(), schemaErr)
-			}
-			log.WarnLogOnError(logger, schemaErr, "skipping mapping of update operation request body")
+			err = schemaErr
 		}
+	}
+	if errors.Is(err, oas.ErrSchemaNotFound) {
+		logger.Info("skipping mapping of update operation request body", "err", err)
+	} else if err != nil {
+		if failure := requestMappingError(explorerResource, err); errors.Is(failure, errWriteOnly) {
+			return nil, failure
+		}
+		log.WarnLogOnError(logger, err, "skipping mapping of update operation request body")
 	}
 
 	writeOnly, err := request.ApplyWriteOnly()
