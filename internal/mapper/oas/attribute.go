@@ -9,7 +9,8 @@ import (
 
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/attrmapper"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/util"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
+	"github.com/doitintl/terraform-plugin-codegen-spec/schema"
+	"github.com/pb33f/libopenapi/datamodel/high/base"
 	"github.com/pb33f/libopenapi/orderedmap"
 )
 
@@ -24,25 +25,39 @@ func (s *OASSchema) BuildResourceAttributes() (attrmapper.ResourceAttributes, *S
 			continue
 		}
 
-		pProxy := pair.Value()
-		schemaOpts := SchemaOpts{
-			Ignores: s.GetIgnoresForNested(name),
-		}
-
-		pSchema, err := BuildSchema(pProxy, schemaOpts, s.GlobalSchemaOpts)
-		if err != nil {
-			return nil, s.NestSchemaError(err, name)
-		}
-
-		attribute, err := pSchema.BuildResourceAttribute(name, s.GetComputability(name))
+		attribute, err := s.buildResourceProperty(name, pair.Value())
 		if err != nil {
 			return nil, err
 		}
-
 		objectAttributes = append(objectAttributes, attribute)
 	}
 
 	return objectAttributes, nil
+}
+
+func (s *OASSchema) buildResourceProperty(name string, proxy *base.SchemaProxy) (attrmapper.ResourceAttribute, *SchemaError) {
+	opts := s.GlobalSchemaOpts
+	if opts.RequestProperties != nil {
+		opts.RequestProperties = opts.RequestProperties.property(name)
+	}
+	prop := opts.RequestProperties
+	child, err := BuildSchema(proxy, SchemaOpts{Ignores: s.GetIgnoresForNested(name)}, opts)
+	if err != nil {
+		return nil, s.NestSchemaError(err, name)
+	}
+
+	if prop != nil {
+		prop.observe(child.Schema)
+	}
+	mode := s.GetComputability(name)
+	attribute, err := child.BuildResourceAttribute(name, mode)
+	if err != nil {
+		return nil, err
+	}
+	if prop != nil {
+		prop.record(attribute, mode)
+	}
+	return attribute, nil
 }
 
 func (s *OASSchema) BuildResourceAttribute(name string, computability schema.ComputedOptionalRequired) (attrmapper.ResourceAttribute, *SchemaError) {

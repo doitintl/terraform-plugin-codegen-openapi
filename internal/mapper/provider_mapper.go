@@ -11,7 +11,7 @@ import (
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/explorer"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/log"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/oas"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/provider"
+	"github.com/doitintl/terraform-plugin-codegen-spec/provider"
 )
 
 var _ ProviderMapper = providerMapper{}

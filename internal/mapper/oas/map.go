@@ -9,7 +9,7 @@ import (
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/attrmapper"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/frameworkvalidators"
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/util"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
+	"github.com/doitintl/terraform-plugin-codegen-spec/schema"
 )
 
 func (s *OASSchema) BuildMapResource(name string, computability schema.ComputedOptionalRequired) (attrmapper.ResourceAttribute, *SchemaError) {
@@ -28,6 +28,7 @@ func (s *OASSchema) BuildMapResource(name string, computability schema.ComputedO
 	}
 
 	if mapSchema.Type == util.OAS_type_object {
+		mapSchema.checkWriteOnlyElement()
 		mapAttributes, err := mapSchema.BuildResourceAttributes()
 		if err != nil {
 			return nil, s.NestSchemaError(err, name)

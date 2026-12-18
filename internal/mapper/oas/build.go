@@ -28,11 +28,14 @@ var ErrSchemaNotFound = errors.New("no compatible schema found")
 // BuildSchemaFromRequest will extract and build the schema from the request body of an operation
 //   - Media type will default to "application/json", then continue to the next available media type with a schema
 func BuildSchemaFromRequest(op *high.Operation, schemaOpts SchemaOpts, globalOpts GlobalSchemaOpts) (*OASSchema, error) {
-	if op == nil || op.RequestBody == nil || op.RequestBody.Content == nil || op.RequestBody.Content.Len() == 0 {
-		return nil, ErrSchemaNotFound
-	}
+	return getSchemaFromMediaType(requestContent(op), schemaOpts, globalOpts)
+}
 
-	return getSchemaFromMediaType(op.RequestBody.Content, schemaOpts, globalOpts)
+func requestContent(op *high.Operation) *orderedmap.Map[string, *high.MediaType] {
+	if op == nil || op.RequestBody == nil {
+		return nil
+	}
+	return op.RequestBody.Content
 }
 
 // BuildSchemaFromCreateResponse will extract and build the schema from the response body of a create operation
@@ -87,32 +90,31 @@ func BuildSchemaFromResponse(op *high.Operation, schemaOpts SchemaOpts, globalOp
 }
 
 func getSchemaFromMediaType(mediaTypes *orderedmap.Map[string, *high.MediaType], schemaOpts SchemaOpts, globalOpts GlobalSchemaOpts) (*OASSchema, error) {
-	if mediaTypes == nil {
+	proxy := mediaSchema(mediaTypes)
+	if proxy == nil {
 		return nil, ErrSchemaNotFound
 	}
-
-	jsonMediaType, ok := mediaTypes.Get(util.OAS_mediatype_json)
-	if ok && jsonMediaType.Schema != nil {
-		s, err := BuildSchema(jsonMediaType.Schema, schemaOpts, globalOpts)
-		if err != nil {
-			return nil, err
-		}
-		return s, nil
+	s, err := BuildSchema(proxy, schemaOpts, globalOpts)
+	if err != nil {
+		return nil, err
 	}
+	return s, nil
+}
 
-	sortedMediaTypes := orderedmap.SortAlpha(mediaTypes)
-	for pair := range orderedmap.Iterate(context.TODO(), sortedMediaTypes) {
-		mediaType := pair.Value()
-		if mediaType.Schema != nil {
-			s, err := BuildSchema(mediaType.Schema, schemaOpts, globalOpts)
-			if err != nil {
-				return nil, err
-			}
-			return s, nil
+// Use the same media type for mapping and raw annotation discovery.
+func mediaSchema(mediaTypes *orderedmap.Map[string, *high.MediaType]) *base.SchemaProxy {
+	if mediaTypes == nil {
+		return nil
+	}
+	if m, ok := mediaTypes.Get(util.OAS_mediatype_json); ok && m != nil && m.Schema != nil {
+		return m.Schema
+	}
+	for _, m := range orderedmap.SortAlpha(mediaTypes).FromOldest() {
+		if m != nil && m.Schema != nil {
+			return m.Schema
 		}
 	}
-
-	return nil, ErrSchemaNotFound
+	return nil
 }
 
 type exactBound struct {
@@ -198,6 +200,38 @@ func buildSchemaProxy(proxy *base.SchemaProxy) (*base.Schema, bool, *SchemaError
 	s, err := proxy.BuildSchema()
 	if err != nil {
 		return nil, false, SchemaErrorFromProxy(fmt.Errorf("failed to build schema proxy - %w", err), proxy)
+	}
+
+	// For an OpenAPI 3.1 $ref with siblings, BuildSchema returns only the
+	// siblings. The semantic view puts the reference last in a synthetic allOf.
+	// Resolve it before applying annotations from this particular use site.
+	if proxy.IsTransformedRefWithSiblings() {
+		semantic, err := proxy.BuildTransformedRefSemanticSchema(s)
+		if err != nil {
+			return nil, false, SchemaErrorFromProxy(err, proxy)
+		}
+		if semantic == nil || len(semantic.AllOf) == 0 {
+			return nil, false, SchemaErrorFromProxy(errors.New("missing reference target"), proxy)
+		}
+		target, stringable, schemaErr := buildSchemaProxy(semantic.AllOf[len(semantic.AllOf)-1])
+		if schemaErr != nil {
+			return nil, false, schemaErr
+		}
+		siblings, siblingStringable, schemaErr := resolveComposition(s)
+		if schemaErr != nil {
+			return nil, false, schemaErr
+		}
+		merged, schemaErr := overlaySiblings(siblings, target, overlayTypeInfo)
+		return merged, stringable || siblingStringable, schemaErr
+	}
+
+	return resolveComposition(s)
+}
+
+func resolveComposition(s *base.Schema) (*base.Schema, bool, *SchemaError) {
+	// Picking just one of several compositions could discard a write-only branch.
+	if (len(s.AllOf) > 0 && (len(s.AnyOf) > 0 || len(s.OneOf) > 0)) || (len(s.AnyOf) > 0 && len(s.OneOf) > 0) {
+		return nil, false, SchemaErrorFromNode(errors.New("multiple composition keywords on the same schema are not supported"), s, None)
 	}
 
 	// If there are no schema composition keywords, return the schema
@@ -289,21 +323,23 @@ func getMultiTypeSchema(composer *base.Schema, proxyOne *base.SchemaProxy, proxy
 	// apply only to the string branch and would reject valid values from the numeric/boolean branch;
 	// composing-schema siblings overlaid afterward still apply to the whole union.
 	if firstType == util.OAS_type_string && isStringableType(secondType) {
-		overlaid, err := overlaySiblings(composer, stripStringBranchValidators(firstSchema), dontOverlayTypeInfo)
+		overlaid, err := overlaySiblings(composer, stringableUnion(firstSchema, secondSchema), dontOverlayTypeInfo)
 		return overlaid, true, err
 	} else if secondType == util.OAS_type_string && isStringableType(firstType) {
-		overlaid, err := overlaySiblings(composer, stripStringBranchValidators(secondSchema), dontOverlayTypeInfo)
+		overlaid, err := overlaySiblings(composer, stringableUnion(secondSchema, firstSchema), dontOverlayTypeInfo)
 		return overlaid, true, err
 	}
 
 	return nil, false, SchemaErrorFromNode(fmt.Errorf("[%s %s] - %w", firstType, secondType, ErrMultiTypeSchema), firstSchema, Type)
 }
 
-func stripStringBranchValidators(s *base.Schema) *base.Schema {
-	if s == nil {
-		return nil
-	}
+// Either branch may supply a secret. Protect the entire Terraform value even
+// when the annotation belongs to the branch converted to a string.
+func stringableUnion(s, other *base.Schema) *base.Schema {
 	stripped := *s
+	if other.WriteOnly != nil && *other.WriteOnly {
+		stripped.WriteOnly = other.WriteOnly
+	}
 	stripped.Enum = nil
 	stripped.Pattern = ""
 	stripped.MinLength = nil
@@ -355,6 +391,11 @@ func overlaySiblings(composer *base.Schema, resolved *base.Schema, allowTypeInfo
 	}
 
 	merged := *resolved
+
+	// A false annotation must never negate protection on the referenced schema.
+	if composer.WriteOnly != nil && *composer.WriteOnly {
+		merged.WriteOnly = composer.WriteOnly
+	}
 
 	// Annotations.
 	if composer.Description != "" {

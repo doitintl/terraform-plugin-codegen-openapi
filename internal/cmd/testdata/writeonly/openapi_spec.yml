@@ -1,0 +1,84 @@
+openapi: 3.1.0
+info: {title: Connections, version: "1"}
+paths:
+  /connections:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [providerId, config, credentials]
+              properties:
+                providerId: {type: string}
+                config: {$ref: "#/components/schemas/Config"}
+                credentials: {$ref: "#/components/schemas/Credentials"}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Connection"}
+  /connections/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    patch:
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              properties:
+                config: {$ref: "#/components/schemas/Config"}
+                credentials: {$ref: "#/components/schemas/Credentials"}
+      responses:
+        "200": {description: Updated}
+    get:
+      responses:
+        "200":
+          description: Connection
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Connection"}
+components:
+  schemas:
+    Config:
+      type: object
+      properties:
+        region: {type: string}
+    Credentials:
+      type: object
+      writeOnly: true
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        apiKey:
+          type: object
+          writeOnly: true
+          required: [key]
+          properties:
+            key: {type: string, minLength: 1, format: password, writeOnly: true}
+            applicationKey: {type: string, minLength: 1, format: password, writeOnly: true}
+        accessKey:
+          type: object
+          writeOnly: true
+          required: [id, secret]
+          properties:
+            id: {type: string, minLength: 1, format: password, writeOnly: true}
+            secret: {type: string, minLength: 1, format: password, writeOnly: true}
+        clientCredentials:
+          type: object
+          writeOnly: true
+          required: [clientId, clientSecret]
+          properties:
+            clientId: {type: string, minLength: 1, format: password, writeOnly: true}
+            clientSecret: {type: string, minLength: 1, format: password, writeOnly: true}
+    Connection:
+      type: object
+      properties:
+        id: {type: string}
+        config: {$ref: "#/components/schemas/Config"}
+        credentialMetadata:
+          type: object
+          properties:
+            configured: {type: boolean}

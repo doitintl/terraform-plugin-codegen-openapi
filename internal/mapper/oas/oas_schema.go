@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/doitintl/terraform-plugin-codegen-openapi/internal/mapper/util"
-	"github.com/hashicorp/terraform-plugin-codegen-spec/schema"
+	"github.com/doitintl/terraform-plugin-codegen-spec/schema"
 
 	"github.com/pb33f/libopenapi/datamodel/high/base"
 	"github.com/pb33f/libopenapi/orderedmap"
@@ -31,6 +31,9 @@ type OASSchema struct {
 // GlobalSchemaOpts is passed recursively through built OASSchema structs. This is used for options that need to control
 // the entire of a schema and it's potential nested schemas, like overriding computability. (Required, Optional, Computed)
 type GlobalSchemaOpts struct {
+	// RequestProperties is shared by create and update, and nil for all other inputs.
+	RequestProperties *RequestProperties
+
 	// OverrideComputability will set all attribute and nested attribute `ComputedOptionalRequired` fields
 	// to this value. This ensures that an optional attribute from a higher precedence operation, such as a
 	// create request for a resource, does not become required from a lower precedence operation, such as an
