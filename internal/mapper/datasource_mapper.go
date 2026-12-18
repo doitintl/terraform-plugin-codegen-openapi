@@ -133,7 +133,7 @@ func generateDataSourceSchema(logger *slog.Logger, name string, dataSource explo
 		pLogger := logger.With("param", param.Name)
 		schemaOpts := oas.SchemaOpts{
 			Ignores:             dataSource.SchemaOptions.Ignores,
-			OverrideDescription: param.Description,
+			OverrideDescription: oas.ParameterDescription(param),
 		}
 
 		s, schemaErr := oas.BuildSchema(param.Schema, schemaOpts, oas.GlobalSchemaOpts{})

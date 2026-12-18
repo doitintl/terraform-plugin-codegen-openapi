@@ -196,7 +196,7 @@ func generateResourceSchema(logger *slog.Logger, explorerResource explorer.Resou
 		pLogger := logger.With("param", param.Name)
 		schemaOpts := oas.SchemaOpts{
 			Ignores:             explorerResource.SchemaOptions.Ignores,
-			OverrideDescription: param.Description,
+			OverrideDescription: oas.ParameterDescription(param),
 		}
 		// Nested properties of an object-typed parameter are not themselves addressed by the URL,
 		// so the override stays ComputedOptional even when the parameter itself is Required.
